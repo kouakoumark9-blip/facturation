@@ -1,0 +1,15 @@
+{
+  "name": "nosfacture",
+  "version": "1.0.0",
+  "description": "Nosfacture — facturation pour les entreprises d'Afrique francophone (serveur multi-utilisateurs)",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/server.js",
+    "admin": "node --disable-warning=ExperimentalWarning server/admin.js",
+    "test": "node --disable-warning=ExperimentalWarning server/tests/api-test.js && node --disable-warning=ExperimentalWarning server/tests/mail-test.js"
+  }
+}

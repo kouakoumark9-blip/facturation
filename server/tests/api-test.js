@@ -1,0 +1,171 @@
+'use strict';
+/* Test de l'API : lance un serveur temporaire (port libre, base vide dans un dossier temporaire),
+   exécute les vérifications, puis l'arrête. Aucune donnée existante n'est touchée.
+   Lancer :  npm test */
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+
+let BASE = '';
+let fails = 0;
+const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
+
+class Client {
+  constructor() { this.cookie = ''; }
+  async req(method, url, body, extra = {}) {
+    const h = { 'X-Requested-With': 'nosfacture', ...extra };
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (this.cookie) h.Cookie = this.cookie;
+    const r = await fetch(BASE + url, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined, redirect: 'manual' });
+    const sc = r.headers.get('set-cookie');
+    if (sc) this.cookie = sc.split(';')[0].endsWith('=') ? '' : sc.split(';')[0];
+    let j = null; const t = await r.text(); try { j = JSON.parse(t); } catch (e) { }
+    return { status: r.status, json: j, text: t, headers: r.headers, setCookie: sc };
+  }
+}
+
+async function run() {
+  const A = new Client(), B = new Client(), anon = new Client();
+  const doc = (id, n) => ({ id, type: 'facture', number: n, lines: [], total: 1000 });
+
+  // --- CSRF / entêtes
+  let r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  ok(r.status === 403, 'POST sans X-Requested-With refusé (403) → ' + r.status);
+  r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'nosfacture', Origin: 'https://evil.example' }, body: '{}' });
+  ok(r.status === 403, 'Origin étranger refusé (403) → ' + r.status);
+  r = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'text/plain', 'X-Requested-With': 'nosfacture' }, body: '{"email":"a"}' });
+  ok(r.status === 415, 'Content-Type non JSON refusé (415) → ' + r.status);
+
+  // --- Inscription
+  r = await A.req('POST', '/api/signup', { email: 'bad', password: 'motdepasse1', name: 'alpha' });
+  ok(r.status === 400 && r.json.error === 'bad_email', 'e-mail invalide → 400');
+  r = await A.req('POST', '/api/signup', { email: 'a@exemple.ci', password: 'court', name: 'alpha' });
+  ok(r.status === 400 && r.json.error === 'bad_password', 'mot de passe court → 400');
+  r = await A.req('POST', '/api/signup', { email: 'a@exemple.ci', password: 'motdepasse1', name: 'Al' });
+  ok(r.status === 400 && r.json.error === 'bad_name', 'nom invalide → 400');
+  r = await A.req('POST', '/api/signup', { email: 'A@Exemple.ci', password: 'motdepasse1', name: 'alpha', settings: { market: 'SN', currency: 'XOF', company: { name: 'Alpha' } } });
+  ok(r.status === 200 && r.json.account.email === 'a@exemple.ci' && !('pass' in r.json.account) && !('hash' in r.json.account), 'inscription A ok, e-mail normalisé, pas de hash renvoyé');
+  ok(/nf_session=/.test(r.setCookie) && /HttpOnly/.test(r.setCookie) && /SameSite=Lax/.test(r.setCookie), 'cookie HttpOnly SameSite=Lax : ' + r.setCookie.replace(/=[^;]+/, '=…'));
+  r = await B.req('POST', '/api/signup', { email: 'a@exemple.ci', password: 'motdepasse1', name: 'beta' });
+  ok(r.status === 409 && r.json.error === 'email_taken', 'e-mail déjà pris → 409');
+  r = await B.req('POST', '/api/signup', { email: 'b@exemple.ci', password: 'motdepasse1', name: 'alpha' });
+  ok(r.status === 409 && r.json.error === 'name_taken', 'nom déjà pris → 409');
+  r = await B.req('POST', '/api/signup', { email: 'b@exemple.ci', password: 'motdepasse2', name: 'beta', settings: { market: 'MA', currency: 'MAD' } });
+  ok(r.status === 200, 'inscription B ok');
+  r = await anon.req('GET', '/api/available?email=a@exemple.ci&name=gamma');
+  ok(r.json.emailTaken === true && r.json.nameTaken === false, 'available : e-mail pris, nom libre');
+  r = await anon.req('GET', '/api/health');
+  ok(r.json.empty === false, 'health.empty=false après inscription');
+
+  // --- Données
+  r = await anon.req('GET', '/api/data');
+  ok(r.status === 401, 'données sans session → 401');
+  r = await A.req('GET', '/api/data');
+  ok(r.status === 200 && r.json.settings.market === 'SN' && Object.keys(r.json.documents).length === 0, 'A : paramètres Sénégal, aucun document');
+  r = await A.req('PUT', '/api/c/documents/doc12345', doc('doc12345', 'FA-1'));
+  ok(r.status === 200, 'A : PUT document');
+  r = await A.req('PUT', '/api/c/documents/doc99999', doc('doc12345', 'FA-X'));
+  ok(r.status === 400, 'identifiant incohérent refusé');
+  r = await A.req('PUT', '/api/c/secrets/abcd1234', { id: 'abcd1234' });
+  ok(r.status === 404, 'collection inconnue → 404');
+  r = await A.req('POST', '/api/c/contacts', { items: [{ id: 'ct000001', name: 'Client 1' }, { id: 'ct000002', name: 'Client 2' }] });
+  ok(r.status === 200, 'A : écriture groupée de 2 contacts');
+  r = await A.req('PUT', '/api/settings', { market: 'SN', currency: 'XOF', company: { name: 'Alpha SARL' } });
+  ok(r.status === 200, 'A : PUT settings');
+  r = await B.req('PUT', '/api/c/documents/docBBBB1', doc('docBBBB1', 'FA-B1'));
+  ok(r.status === 200, 'B : PUT document');
+  r = await A.req('GET', '/api/data');
+  ok(Object.keys(r.json.documents).join() === 'doc12345' && Object.keys(r.json.contacts).length === 2 && r.json.settings.company.name === 'Alpha SARL', 'A ne voit que ses données');
+  r = await B.req('GET', '/api/data');
+  ok(Object.keys(r.json.documents).join() === 'docBBBB1' && Object.keys(r.json.contacts).length === 0 && r.json.settings.market === 'MA', 'B ne voit que ses données (isolation)');
+  r = await B.req('DELETE', '/api/c/documents/doc12345');
+  r = await A.req('GET', '/api/data');
+  ok(r.json.documents.doc12345, 'B ne peut pas supprimer le document de A');
+  r = await A.req('POST', '/api/c/contacts/delete', { ids: ['ct000001'] });
+  r = await A.req('GET', '/api/data');
+  ok(Object.keys(r.json.contacts).join() === 'ct000002', 'suppression groupée ok');
+
+  // --- Compte
+  r = await A.req('PATCH', '/api/account', { name: 'beta' });
+  ok(r.status === 409 && r.json.error === 'name_taken', 'PATCH nom pris → 409');
+  r = await A.req('PATCH', '/api/account', { email: 'b@exemple.ci' });
+  ok(r.status === 409 && r.json.error === 'email_taken', 'PATCH e-mail pris → 409');
+  r = await A.req('PATCH', '/api/account', { name: 'alpha-sarl', email: 'alpha@exemple.ci' });
+  ok(r.status === 200 && r.json.account.name === 'alpha-sarl', 'PATCH ok');
+  r = await A.req('POST', '/api/check-password', { password: 'faux' });
+  ok(r.json.ok === false, 'check-password faux');
+  r = await A.req('POST', '/api/check-password', { password: 'motdepasse1' });
+  ok(r.json.ok === true, 'check-password bon');
+  const A2 = new Client();
+  r = await A2.req('POST', '/api/login', { email: 'alpha@exemple.ci', password: 'motdepasse1', remember: true });
+  ok(r.status === 200, 'A2 (2e appareil) connecté avec le nouvel e-mail');
+  r = await A.req('POST', '/api/password', { old: 'faux', password: 'nouveaumdp1' });
+  ok(r.status === 403, 'changement de mot de passe avec mauvais ancien → 403');
+  r = await A.req('POST', '/api/password', { old: 'motdepasse1', password: 'nouveaumdp1' });
+  ok(r.status === 200, 'changement de mot de passe ok');
+  r = await A2.req('GET', '/api/session');
+  ok(r.status === 200 && r.json.account === null, 'les autres appareils sont déconnectés après changement de mot de passe');
+  r = await A.req('GET', '/api/session');
+  ok(r.status === 200 && r.json.account?.name === 'alpha-sarl', "l'appareil courant reste connecté");
+
+  // --- Connexion / déconnexion
+  const C = new Client();
+  r = await C.req('POST', '/api/login', { email: 'alpha@exemple.ci', password: 'motdepasse1' });
+  ok(r.status === 401 && r.json.error === 'bad_credentials', 'ancien mot de passe refusé');
+  r = await C.req('POST', '/api/login', { email: 'inconnu@exemple.ci', password: 'x' });
+  ok(r.status === 401 && r.json.message === 'Adresse e-mail ou mot de passe incorrect.', 'compte inconnu : même message');
+  r = await C.req('POST', '/api/login', { email: 'alpha@exemple.ci', password: 'nouveaumdp1', remember: false });
+  ok(r.status === 200 && !/Max-Age/.test(r.setCookie), 'connexion sans « rester connecté » : cookie de session (sans Max-Age)');
+  r = await C.req('POST', '/api/logout', {});
+  ok(r.status === 200, 'déconnexion');
+  r = await C.req('GET', '/api/session');
+  ok(r.status === 200 && r.json.account === null, 'session invalide après déconnexion');
+  r = await C.req('GET', '/api/data');
+  ok(r.status === 401, 'données refusées après déconnexion');
+  const stale = new Client(); stale.cookie = 'nf_session=abcdef';
+  r = await stale.req('GET', '/api/data');
+  ok(r.status === 401, 'faux cookie → 401');
+
+  // --- Limitation des tentatives
+  const L = new Client(); let last;
+  for (let i = 0; i < 12; i++) last = await L.req('POST', '/api/login', { email: 'alpha@exemple.ci', password: 'faux' + i });
+  ok(last.status === 429, 'limitation des tentatives de connexion (429) → ' + last.status);
+  r = await C.req('POST', '/api/login', { email: 'alpha@exemple.ci', password: 'nouveaumdp1' });
+  ok(r.status === 429, "même une bonne tentative est bloquée pendant la limitation (par IP + e-mail) → " + r.status);
+
+  // --- Fichiers statiques
+  for (const [p, want] of [['/', 200], ['/index.html', 200], ['/js/app.js', 200], ['/css/app.css', 200], ['/vendor/html2pdf.bundle.min.js', 200], ['/server/server.js', 404], ['/server/data/nosfacture.db', 404], ['/%2e%2e/etc/passwd', 404], ['/js/../server/server.js', 404], ['/js', 404], ['/nope.txt', 404]]) {
+    const x = await fetch(BASE + p, { redirect: 'manual' });
+    ok(x.status === want, 'GET ' + p + ' → ' + x.status + ' (attendu ' + want + ')');
+  }
+  const home = await fetch(BASE + '/');
+  ok(/Content-Security-Policy/i.test([...home.headers.keys()].join()) && home.headers.get('x-content-type-options') === 'nosniff', 'en-têtes de sécurité sur la page');
+  r = await fetch(BASE + '/api/health', { method: 'POST', headers: { 'X-Requested-With': 'nosfacture' } });
+  ok(r.status === 404, 'POST /api/health → 404');
+  r = await fetch(BASE + '/index.html', { method: 'POST' });
+  ok(r.status === 405, 'POST sur un fichier statique → 405');
+
+  // --- Suppression du compte
+  r = await B.req('DELETE', '/api/account');
+  ok(r.status === 200, 'B supprime son compte');
+  r = await B.req('GET', '/api/session');
+  ok(r.status === 200 && r.json.account === null, 'B : session supprimée avec le compte');
+  r = await anon.req('GET', '/api/available?email=b@exemple.ci');
+  ok(r.json.emailTaken === false, 'e-mail de B de nouveau libre');
+
+  console.log(fails ? '\n' + fails + ' ÉCHEC(S)' : '\nTOUT EST OK');
+}
+
+// ---- lancement du serveur de test
+const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+async function main() {
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nosfacture-test-'));
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ALLOW_SIGNUP: '1', MAX_ACCOUNTS: '0', TRUST_PROXY: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  BASE = 'http://127.0.0.1:' + port;
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/api/health')).ok) break; } catch (e) { } await new Promise(r => setTimeout(r, 100)); }
+  try { await run(); } finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  process.exit(fails ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(2); });

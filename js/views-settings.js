@@ -1,0 +1,487 @@
+/* Nosfacture — paramètres du compte, sauvegarde, démonstration */
+{
+  const NF = window.NF;
+  const { $, $$, esc, icon } = NF;
+  const MONTH_NAMES = NF.MONTHS_FULL;
+  const withCurrent = (list, cur) => (cur && !list.includes(cur) ? [...list, cur] : list);
+  const zonesWith = tz => { const z = NF.zones(); return tz && !z.some(x => x[0] === tz) ? [...z, [tz, tz]] : z; };
+  const GROUPS = [
+    ['compte', 'Votre compte'], ['entreprise', 'Entreprise et logo'], ['options', 'Options par défaut'], ['impression', "Paramètres d'impression"],
+    ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['sauvegarde', 'Sauvegarde et import'],
+  ];
+  const TITLES = Object.fromEntries(GROUPS);
+
+  NF.views.settings = function (tab) {
+    const s = NF.clone(NF.state.settings), co = s.company, acc = NF.state.account;
+    let body = '';
+    const chk = (id, label, on, hint = '', extra = '') => '<label class="check opt"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (extra ? ' ' + extra : '') + '><span>' + label + (hint ? '<small class="muted">' + hint + '</small>' : '') + '</span></label>';
+    const mod = k => s.modules[k] !== false;
+
+    if (tab === 'compte') {
+      const modBox = (k, label, hint) => chk('m-' + k, label, mod(k), hint);
+      body = '<form id="set-form" novalidate>' +
+        '<div class="card plan"><div><span class="muted small">Abonnement actuel</span><strong>Gratuit — toutes les fonctions sont incluses</strong></div><span class="badge ok">Actif</span></div>' +
+        '<div class="card"><h2>Votre compte</h2><div class="grid g2">' +
+        '<div class="field"><label for="a-name">Nom du compte</label><input id="a-name" value="' + esc(acc.name) + '" maxlength="30" spellcheck="false"></div>' +
+        '<div class="field"><label for="a-url">Adresse du compte</label><div class="duo"><input id="a-url" readonly value="https://' + esc(acc.name) + '.' + esc(NF.APP_DOMAIN) + '"><button type="button" class="btn" id="a-change">Changer</button></div><small class="hint">Adresse indicative : elle sert d\'identifiant à votre compte.</small></div>' +
+        NF.input('a-email', 'Adresse e-mail du propriétaire', acc.email, { type: 'email', req: true }) +
+        NF.select('s-lang', 'Langue', [['fr', 'Français']], 'fr') +
+        NF.select('s-market', "Pays d'activité", NF.marketList(), NF.marketCode()) +
+        NF.select('s-timezone', 'Fuseau horaire', zonesWith(s.timezone || NF.market().tz), s.timezone || NF.market().tz) +
+        NF.select('s-currency', 'Devise', Object.keys(NF.CURRENCIES).map(k => [k, k + ' — ' + NF.CURRENCIES[k].label]), s.currency) +
+        NF.select('s-fiscalStart', "Début de l'exercice comptable", MONTH_NAMES.map((m, i) => [i + 1, m.charAt(0).toUpperCase() + m.slice(1)]), s.fiscalStart || 1) +
+        '</div><dl class="kv" style="margin-top:16px"><dt>Compte créé le</dt><dd>' + NF.fdatetime(acc.createdAt) + '</dd><dt>Stockage</dt><dd>' +
+        (NF.backend.mode === 'server' ? 'Serveur (synchronisé entre vos appareils)' : NF.backend.mode === 'cloud' ? 'Espace privé Claude (synchronisé entre vos appareils)' : NF.backend.mode === 'memory' ? 'Mémoire temporaire (stockage du navigateur bloqué)' : 'Ce navigateur (localStorage)') + '</dd>' +
+        (acc.referral ? '<dt>Code de parrainage</dt><dd>' + esc(acc.referral) + '</dd>' : '') + '</dl></div>' +
+        '<div class="card"><h2>Documents de facturation</h2><p class="muted small" style="margin-top:-6px">Cochez les documents que vous utilisez : les autres disparaissent des menus et des boutons.</p><div class="opts cols2">' +
+        chk('m-facture', 'Factures', true, '', 'disabled') + modBox('devis', 'Devis') + modBox('avoir', "Factures d'avoir / notes de crédit") + modBox('proforma', 'Factures proforma') +
+        modBox('commande', 'Bons de commande') + modBox('acompte', "Factures d'acompte") + modBox('livraison', 'Bons de livraison') + modBox('recu', 'Reçus') + modBox('solde', 'Factures de solde') + modBox('intervention', "Bons d'intervention") + '</div></div>' +
+        '<div class="card"><h2>Dépenses et paiements</h2><div class="opts">' +
+        modBox('expenses', 'Registre des dépenses', 'Affiche « Dépenses » dans le menu et le bouton de saisie rapide.') +
+        modBox('payments', 'Liste des paiements', 'Affiche la page « Paiements reçus » dans le menu Revenus.') + '</div></div>' +
+        '<div class="card"><h2>Mot de passe</h2><div class="grid g3">' +
+        '<div class="field"><label for="a-old">Mot de passe actuel</label><input id="a-old" type="password" autocomplete="current-password"></div>' +
+        '<div class="field"><label for="a-new">Nouveau mot de passe</label><input id="a-new" type="password" autocomplete="new-password" minlength="8"></div>' +
+        '<div class="field"><label for="a-new2">Confirmer le nouveau mot de passe</label><input id="a-new2" type="password" autocomplete="new-password"></div>' +
+        '</div><small class="hint">Laissez vide pour conserver le mot de passe actuel.</small></div>' +
+        saveBar() +
+        '<div class="card" style="margin-top:16px;border-color:var(--bad)"><h2 style="color:var(--bad)">Zone sensible</h2><p>Supprimer le compte efface définitivement l\'entreprise, les contacts, les produits, les documents et les dépenses' + (NF.backend.mode === 'cloud' ? ' de votre espace' : ' de ce navigateur') + '. Exportez une sauvegarde avant.</p>' +
+        '<div class="toolbar"><button type="button" class="btn" data-act="logout">' + icon('logout') + 'Se déconnecter</button><button type="button" class="btn danger" data-act="delete-account">' + icon('trash') + 'Supprimer mon compte</button></div></div></form>';
+    }
+
+    if (tab === 'entreprise') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Identité de l\'entreprise</h2><div class="grid g3">' +
+        NF.input('co-name', 'Raison sociale / nom commercial', co.name, { req: true, cls: 'span2' }) +
+        NF.select('co-legalForm', 'Forme juridique', withCurrent(NF.forms(), co.legalForm).map(f => [f, f || '—']), co.legalForm) +
+        NF.input('co-legalName', 'Dénomination sociale (si différente du nom commercial)', co.legalName, { cls: 'span2' }) +
+        NF.input('co-ncc', NF.taxShort() + ' (' + NF.market().taxLong + ')', co.ncc, { ph: 'Ex. : ' + NF.market().taxEx }) +
+        NF.input('co-rccm', NF.regShort(), co.rccm, { ph: 'Ex. : ' + NF.market().regEx }) +
+        NF.input('co-capital', 'Capital social', co.capital, { ph: 'Ex. : 1 000 000 ' + NF.cur(s.currency).sym }) +
+        NF.select('co-taxRegime', "Régime d'imposition", withCurrent(NF.regimes(), co.taxRegime).map(r => [r, r || '—']), co.taxRegime) +
+        NF.input('co-taxOffice', 'Centre des impôts de rattachement', co.taxOffice) +
+        '</div></div>' +
+        '<div class="card"><h2>Coordonnées</h2><div class="grid g3">' +
+        NF.input('co-address', 'Adresse', co.address, { cls: 'span2', ph: 'Rue, quartier, lot, BP…' }) + NF.input('co-postal', 'Code postal / BP', co.postal) + NF.input('co-city', 'Ville', co.city) +
+        NF.input('co-country', 'Pays', co.country) + NF.input('co-phone', 'Téléphone', co.phone, { type: 'tel', ph: NF.market().tel }) +
+        NF.input('co-email', 'E-mail', co.email, { type: 'email' }) + NF.input('co-website', 'Site web', co.website, { ph: 'www.exemple.com' }) +
+        '</div></div>' +
+        '<div class="card"><h2>Paiements</h2><p class="muted small" style="margin-top:-6px">Affichés dans le bloc « Règlement » de vos factures.</p><div class="grid g3">' +
+        NF.input('co-bank', 'Banque', co.bank) + NF.input('co-iban', 'RIB / IBAN', co.iban) +
+        NF.input('co-mobileMoney', 'Numéro(s) Mobile Money', co.mobileMoney, { ph: 'Ex. : ' + NF.market().money[0] + ' ' + NF.market().tel }) +
+        '</div></div>' +
+        '<div class="card"><h2>Logo</h2><div class="logo-prev" id="logo-prev">' + logoPrev(co.logo) + '</div>' +
+        '<div class="field" style="margin-top:12px;max-width:420px"><label for="co-logo">Choisir une image (PNG, JPG ou WebP)</label><input id="co-logo" type="file" accept="image/png,image/jpeg,image/webp"><small class="hint">L\'image est réduite automatiquement. Un logo horizontal sur fond transparent rend le mieux.</small></div></div>' +
+        saveBar() + '</form>';
+    }
+
+    if (tab === 'options') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Valeurs par défaut des nouveaux documents</h2><div class="grid g3">' +
+        NF.input('s-paymentDays', 'Délai de paiement des factures (jours)', s.paymentDays, { type: 'number', attrs: 'min="0" max="365"' }) +
+        NF.input('s-quoteDays', 'Durée de validité des devis (jours)', s.quoteDays, { type: 'number', attrs: 'min="0" max="365"' }) +
+        NF.select('s-defaultMethod', 'Mode de règlement par défaut', [['', '— Ne pas afficher —'], ...NF.methodOptions(s.defaultMethod)], s.defaultMethod || '') +
+        '</div></div><div class="card"><h2>Textes par défaut</h2><div class="grid g2">' +
+        NF.textarea('s-notes', 'Informations spécifiques', s.notes, { ph: 'Ex. : Merci pour votre confiance.' }) +
+        NF.textarea('s-terms', 'Mention spécifique', s.terms, { ph: 'Ex. : Paiement à 30 jours. Tout retard entraîne des pénalités.' }) +
+        '</div><small class="hint">Ces textes sont pré-remplis dans chaque nouveau document ; vous pouvez les modifier document par document.</small></div>' + saveBar() + '</form>';
+    }
+
+    if (tab === 'impression') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Apparence des documents</h2><div class="grid g3">' +
+        '<div class="field"><label for="s-docColor">Couleur principale</label><input id="s-docColor" type="color" value="' + esc(s.docColor || '#0b6b8a') + '"></div>' +
+        '</div><div class="opts" style="margin-top:12px">' +
+        chk('s-showWords', 'Afficher le montant en lettres', s.showWords !== false, 'Ex. : « Arrêtée la présente facture à la somme de : … ».') +
+        chk('s-showPayInfo', 'Afficher les coordonnées bancaires et Mobile Money', s.showPayInfo !== false, 'Dans le bloc « Règlement » des factures.') +
+        chk('s-showSignature', 'Afficher le cadre « Cachet et signature »', s.showSignature !== false) + '</div></div>' +
+        '<div class="card"><h2>Pied de page</h2>' + NF.textarea('s-footer', 'Mentions légales', s.footer, { ph: "Laissez vide pour le générer depuis les informations de l'entreprise (raison sociale, capital, " + NF.regShort() + ", " + NF.taxShort() + ", adresse)." }) + '</div>' +
+        '<div class="card"><h2>Aperçu</h2><div class="prev-wrap" id="prev-wrap"></div></div>' + saveBar() + '</form>';
+    }
+
+    if (tab === 'numerotation') {
+      const fmts = [['{P}-{AAAA}-{NUM}', 'FA-2026-0001'], ['{P}{AAAA}{MM}-{NUM}', 'FA202612-0001'], ['{P}-{AA}{MM}-{NUM}', 'FA-2612-0001'], ['{P}-{NUM}', 'FA-0001']];
+      body = '<form id="set-form" novalidate><div class="card"><h2>Numérotation des documents</h2><p class="muted small" style="margin-top:-6px">Les numéros se suivent sans trou, par type de document (et par année si le format contient l\'année).</p><div class="grid g3">' +
+        NF.select('s-numberFormat', 'Format', fmts, s.numberFormat, { cls: 'span-all' }) +
+        Object.keys(NF.TYPES).map(t => NF.input('p-' + t, 'Préfixe — ' + NF.TYPES[t].label, s.prefixes[t], { attrs: 'maxlength="6"' })).join('') +
+        '</div><p class="small" id="num-preview" style="margin-bottom:0"></p></div>' + saveBar() + '</form>';
+    }
+
+    const phTable = () => '<div class="card"><h2>Variables disponibles</h2><p class="muted small" style="margin-top:-6px">Écrivez-les telles quelles : elles sont remplacées par les vraies valeurs du document.</p><div class="ph-list">' + NF.PLACEHOLDERS.map(([k, d]) => '<div><code>' + esc(k) + '</code><span>' + esc(d) + '</span></div>').join('') + '</div></div>';
+    if (tab === 'email') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Message d\'envoi des documents</h2><p class="muted small" style="margin-top:-6px">Utilisé par le bouton « Envoyer » (e-mail, WhatsApp, copie).</p>' +
+        NF.input('s-emailSubject', 'Objet du message', s.emailSubject) + NF.textarea('s-emailBody', 'Texte du message', s.emailBody, { rows: 10 }) + '</div>' +
+        '<div class="card"><h2>Aperçu</h2><div class="share-box" id="mail-prev"></div></div>' + phTable() + saveBar() + '</form>';
+    }
+    if (tab === 'relances') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Message de relance</h2><p class="muted small" style="margin-top:-6px">Utilisé dans « Rapports → Impayés et relances ».</p>' +
+        NF.input('s-remindAfter', 'Relancer à partir de (jours de retard)', s.remindAfter ?? 1, { type: 'number', attrs: 'min="0" max="365"', hint: 'Les factures en retard depuis moins de jours ne sont pas proposées à la relance.' }) +
+        NF.input('s-remindSubject', 'Objet du message', s.remindSubject) + NF.textarea('s-remindBody', 'Texte du message', s.remindBody, { rows: 10 }) + '</div>' +
+        '<div class="card"><h2>Aperçu</h2><div class="share-box" id="mail-prev"></div></div>' + phTable() + saveBar() + '</form>';
+    }
+
+    if (tab === 'formats') {
+      body = '<form id="set-form" novalidate><div class="card"><h2>Formats des documents de facturation</h2><p class="muted small" style="margin-top:-6px">Choisissez la mise en page de vos factures, devis et autres documents. Vous pouvez aussi en choisir une autre document par document.</p>' +
+        '<div class="tpl-grid">' + NF.TEMPLATES.map(([k, l, d]) => '<div class="tpl' + (s.template === k ? ' on' : '') + '" data-tpl="' + k + '"><label class="tpl-pick"><input type="radio" name="s-template" value="' + k + '"' + (s.template === k ? ' checked' : '') + '><span><strong>' + esc(l) + '</strong><small class="muted">' + esc(d) + '</small></span></label>' +
+          '<div class="tpl-thumb" data-thumb="' + k + '" aria-hidden="true"></div><button type="button" class="btn sm" data-show="' + k + '">' + icon('eye') + 'Afficher</button></div>').join('') + '</div></div>' +
+        '<div class="card"><h2>Formats d\'impression supplémentaires</h2><div class="opts">' +
+        '<div class="extra"><div><strong>Bon de livraison</strong><small class="muted">Même mise en page, sans les prix. Créez-le depuis n\'importe quelle facture : Plus → Créer un bon de livraison.</small></div><a class="btn sm" href="#nouveau-bon-livraison">Nouveau bon de livraison</a></div>' +
+        '<div class="extra"><div><strong>Relance (à imprimer)</strong><small class="muted">Lettre de relance au format de vos documents, générée depuis Rapports → Impayés et relances.</small></div><button type="button" class="btn sm" data-show-letter>' + icon('eye') + 'Afficher</button></div>' +
+        '<div class="extra"><div><strong>Export des documents</strong><small class="muted">Un seul PDF ou un CSV de la liste filtrée, depuis Revenus → Export / Imprimés.</small></div><a class="btn sm" href="#revenus">Ouvrir Revenus</a></div>' +
+        '</div></div>' + saveBar() + '</form>';
+    }
+
+    if (tab === 'sauvegarde') {
+      const n = c => NF.data.list(c).length;
+      body = '<div class="card"><h2>Exporter toutes les données</h2><p>Un fichier JSON contenant l\'entreprise, ' + n('contacts') + ' contact(s), ' + n('products') + ' produit(s), ' + n('documents') + ' document(s) et ' + n('expenses') + ' dépense(s). Gardez-le en lieu sûr : il permet de tout restaurer.</p>' +
+        '<div class="toolbar"><button class="btn pri" data-act="export">' + icon('download') + 'Télécharger la sauvegarde</button><button class="btn" data-act="copy-json">' + icon('copy') + 'Copier les données</button></div></div>' +
+        '<div class="card"><h2>Importer une sauvegarde</h2><p>Restaurez un fichier exporté depuis Nosfacture (sur cet appareil ou un autre).</p>' +
+        '<div class="field" style="max-width:420px"><label for="imp-file">Fichier de sauvegarde (.json)</label><input id="imp-file" type="file" accept="application/json,.json"></div>' +
+        '<div class="toolbar" style="margin-top:12px"><label class="check"><input type="radio" name="imp-mode" id="imp-merge" checked> Fusionner avec les données actuelles</label><label class="check"><input type="radio" name="imp-mode" id="imp-replace"> Tout remplacer</label></div>' +
+        '<p class="err" id="imp-err"></p></div>' +
+        '<div class="card"><h2>Exports pour Excel ou votre comptable</h2><div class="toolbar">' +
+        '<a class="btn" href="#revenus">Documents (Revenus → Export)</a><a class="btn" href="#depenses">Dépenses</a><a class="btn" href="#contacts">Contacts</a></div></div>' +
+        '<div class="card"><h2>Données de démonstration</h2><p>Ajoute quelques clients, produits, factures, devis et dépenses d\'exemple, marqués « Démo », pour découvrir Nosfacture. Ils se suppriment en un clic sans toucher à vos données.</p>' +
+        '<div class="toolbar"><button class="btn" data-act="demo"' + (NF.hasDemo() ? ' disabled' : '') + '>Charger la démonstration</button><button class="btn danger" data-act="demo-del"' + (NF.hasDemo() ? '' : ' disabled') + '>Supprimer la démonstration</button></div></div>';
+    }
+
+    NF.render('<div class="set-layout"><aside class="set-nav" aria-label="Paramètres"><h2>Paramètres</h2><nav>' +
+      GROUPS.map(([k, l]) => '<a href="#parametres-' + k + '" class="' + (k === tab ? 'on' : '') + '">' + esc(l) + '</a>').join('') + '</nav></aside>' +
+      '<section class="set-main"><div class="page-head"><h1>' + esc(TITLES[tab]) + '</h1></div><div class="stack-gap">' + body + '</div></section></div>', 'parametres');
+
+    const form = $('#set-form');
+    const err = m => { const e = $('#set-err'); if (e) e.textContent = m; };
+
+    // Aperçu d'une feuille factice avec les réglages en cours
+    const sampleDoc = () => {
+      const base = NF.newDoc('facture');
+      return { ...base, number: NF.formatNumber('facture', NF.today(), 12), client: { name: 'Kouadio Bâtiment SARL', nature: 'pro', contactName: 'M. Kouadio', address: 'Zone industrielle, lot 45', postal: '', city: 'Yopougon', country: "Côte d'Ivoire", ncc: '2010457 K', rccm: '', email: '', phone: '+225 07 11 22 33 44' },
+        items: [{ id: 'a', name: 'Création de site web vitrine', desc: "Conception, intégration et mise en ligne d'un site de 5 pages.", qty: 1, unit: 'forfait', price: 450000, discount: 0, vat: 0 },
+          { id: 'b', name: 'Maintenance informatique', ref: 'MAINT', desc: '', qty: 3, unit: 'mois', price: 75000, discount: 0, vat: 0 }], paymentMethod: s.defaultMethod || 'Virement bancaire', notes: s.notes, terms: s.terms };
+    };
+    const scalePaper = (host, k) => { const p = host.firstElementChild; if (!p) return; p.style.transform = 'scale(' + k + ')'; p.style.transformOrigin = 'top left'; host.style.height = Math.round(1123 * k) + 'px'; host.style.width = Math.round(794 * k) + 'px'; };
+    const liveSettings = () => {
+      const v = NF.formValues(form), o = {};
+      if ('s-docColor' in v) o.docColor = v['s-docColor'];
+      if ('s-showWords' in v) o.showWords = v['s-showWords'];
+      if ('s-showPayInfo' in v) o.showPayInfo = v['s-showPayInfo'];
+      if ('s-showSignature' in v) o.showSignature = v['s-showSignature'];
+      if ('s-footer' in v) o.footer = v['s-footer'];
+      return o;
+    };
+
+    if (tab === 'compte') {
+      const nm = $('#a-name');
+      nm.addEventListener('input', () => { nm.value = nm.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); $('#a-url').value = 'https://' + nm.value + '.' + NF.APP_DOMAIN; });
+      $('#a-change').addEventListener('click', () => { nm.focus(); nm.select(); });
+      // Choisir un pays propose sa devise, son fuseau horaire (modifiables ensuite)
+      $('#s-market').addEventListener('change', e => {
+        const code = e.target.value, m = NF.market(code);
+        $('#s-currency').value = m.cur;
+        const tz = $('#s-timezone'); if (![...tz.options].some(o => o.value === m.tz)) tz.add(new Option(m.tz, m.tz)); tz.value = m.tz;
+        const hint = $('#mk-hint'); if (hint) hint.textContent = m.name + ' : devise ' + m.cur + ', identifiant fiscal ' + m.tax + '.';
+      });
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = NF.formValues(form);
+        const name = v['a-name'].trim(), email = v['a-email'].trim().toLowerCase();
+        if (!/^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/.test(name)) return err('Nom du compte : 3 à 30 caractères, lettres minuscules, chiffres et tirets.');
+        if (!NF.validEmail(email)) return err("L'adresse e-mail n'est pas valide.");
+        const others = (await NF.backend.accounts()).filter(a => a.id !== acc.id);
+        if (others.some(a => a.name === name)) return err('Ce nom de compte est déjà utilisé.');
+        if (others.some(a => a.email === email)) return err('Cette adresse e-mail est déjà utilisée par un autre compte.');
+        const wantsPw = !!(v['a-new'] || v['a-old']);
+        if (wantsPw) {
+          if (!(await NF.auth.check(acc, v['a-old']).catch(() => false))) return err('Le mot de passe actuel est incorrect.');
+          if (v['a-new'].length < 8) return err('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+          if (v['a-new'] !== v['a-new2']) return err('Les deux nouveaux mots de passe ne correspondent pas.');
+        }
+        try {
+          await NF.auth.updateAccount({ name, email });
+          if (wantsPw) await NF.auth.changePassword(v['a-new'], v['a-old']);
+        } catch (ex) { return err(ex.message || "L'enregistrement du compte a échoué."); }
+        const oldM = NF.market(), newM = NF.market(v['s-market']);
+        if (v['s-market'] !== NF.marketCode()) { // le pays de l'entreprise suit le pays d'activité tant qu'il n'a pas été personnalisé
+          if (!s.company.country || s.company.country === oldM.name) s.company.country = newM.name;
+          if (!s.company.city || s.company.city === oldM.city) s.company.city = newM.city;
+        }
+        Object.assign(s, { market: v['s-market'], timezone: v['s-timezone'], currency: v['s-currency'], fiscalStart: +v['s-fiscalStart'] || 1, vatEnabled: false, vatDefault: 0,
+          modules: { ...s.modules, ...Object.fromEntries(['devis', 'avoir', 'proforma', 'commande', 'acompte', 'livraison', 'recu', 'solde', 'intervention', 'expenses', 'payments'].map(k => [k, !!v['m-' + k]])) } });
+        await NF.data.saveSettings(s);
+        NF.toast('Compte mis à jour.', 'ok'); NF.route();
+      });
+      NF.root.addEventListener('click', async e => {
+        const a = e.target.closest('[data-act]'); if (!a) return;
+        if (a.dataset.act === 'logout') NF.auth.logout();
+        if (a.dataset.act === 'delete-account') {
+          const ok = await NF.confirm('Supprimer le compte', 'Toutes les données de « ' + acc.name + ' » seront définitivement effacées.', { ok: 'Supprimer définitivement', danger: true, typeToConfirm: acc.name });
+          if (!ok) return;
+          await NF.backend.deleteAccount(acc);
+          NF.backend.session.clear(); NF.backend.close(); NF.state = null;
+          NF.toast('Compte supprimé.', 'ok'); location.hash = '#inscription';
+        }
+      });
+    }
+    if (tab === 'entreprise') {
+      $('#co-logo').addEventListener('change', async e => {
+        const file = e.target.files[0]; if (!file) return;
+        try { co.logo = await shrinkImage(file); $('#logo-prev').innerHTML = logoPrev(co.logo); bindLogoDel(); }
+        catch (ex) { NF.toast("Cette image n'a pas pu être lue.", 'bad'); }
+      });
+      const bindLogoDel = () => $('#logo-del')?.addEventListener('click', () => { co.logo = ''; $('#logo-prev').innerHTML = logoPrev(''); });
+      bindLogoDel();
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = NF.formValues(form);
+        if (!v['co-name'].trim()) { err('La raison sociale est obligatoire.'); $('#co-name').focus(); return; }
+        if (v['co-email'] && !NF.validEmail(v['co-email'])) return err("L'adresse e-mail n'est pas valide.");
+        Object.keys(co).forEach(k => { if ('co-' + k in v && k !== 'logo') co[k] = String(v['co-' + k]).trim(); });
+        s.company = co;
+        await save(s);
+      });
+    }
+    if (tab === 'options') {
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = NF.formValues(form);
+        Object.assign(s, { paymentDays: Math.max(0, parseInt(v['s-paymentDays'], 10) || 0), quoteDays: Math.max(0, parseInt(v['s-quoteDays'], 10) || 0), defaultMethod: v['s-defaultMethod'], notes: v['s-notes'], terms: v['s-terms'] });
+        await save(s);
+      });
+    }
+    if (tab === 'impression') {
+      const draw = () => { const host = $('#prev-wrap'); host.innerHTML = NF.renderPaper(sampleDoc(), { settings: liveSettings() }); host.firstElementChild.style.minHeight = ''; scalePaper(host, Math.min(0.62, (host.parentElement.clientWidth - 4) / 794)); };
+      draw(); form.addEventListener('input', draw); form.addEventListener('change', draw);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        Object.assign(s, liveSettings());
+        await save(s);
+      });
+    }
+    if (tab === 'numerotation') {
+      const prev = () => {
+        const v = NF.formValues(form);
+        const tmp = { ...NF.state.settings, numberFormat: v['s-numberFormat'], prefixes: Object.fromEntries(Object.keys(NF.TYPES).map(t => [t, v['p-' + t]])) };
+        const keep = NF.state.settings; NF.state.settings = tmp;
+        $('#num-preview').textContent = 'Exemples : ' + ['facture', 'devis', 'avoir'].filter(NF.typeOn).map(t => NF.formatNumber(t, NF.today(), 1)).join(' · ');
+        NF.state.settings = keep;
+      };
+      prev(); form.addEventListener('input', prev); form.addEventListener('change', prev);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = NF.formValues(form);
+        Object.assign(s, { numberFormat: v['s-numberFormat'], prefixes: Object.fromEntries(Object.keys(NF.TYPES).map(t => [t, (v['p-' + t] || '').trim().toUpperCase() || NF.state.settings.prefixes[t]])) });
+        await save(s);
+      });
+    }
+    if (tab === 'email' || tab === 'relances') {
+      const isMail = tab === 'email';
+      const sample = () => {
+        const d = { ...sampleDoc(), dueDate: NF.addDays(NF.today(), isMail ? 30 : -12), issueDate: NF.addDays(NF.today(), isMail ? 0 : -42) };
+        d.payments = []; return d;
+      };
+      const prev = () => {
+        const v = NF.formValues(form), d = sample();
+        const subj = NF.fillTemplate(v[isMail ? 's-emailSubject' : 's-remindSubject'], d), txt = NF.fillTemplate(v[isMail ? 's-emailBody' : 's-remindBody'], d);
+        $('#mail-prev').innerHTML = '<strong>Objet : ' + esc(subj) + '</strong>\n\n' + esc(txt);
+      };
+      prev(); form.addEventListener('input', prev);
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = NF.formValues(form);
+        if (isMail) Object.assign(s, { emailSubject: v['s-emailSubject'], emailBody: v['s-emailBody'] });
+        else Object.assign(s, { remindSubject: v['s-remindSubject'], remindBody: v['s-remindBody'], remindAfter: Math.max(0, parseInt(v['s-remindAfter'], 10) || 0) });
+        await save(s);
+      });
+    }
+    if (tab === 'formats') {
+      const thumbs = () => $$('[data-thumb]').forEach(el => { el.innerHTML = NF.renderPaper(sampleDoc(), { template: el.dataset.thumb }); const wrap = el.parentElement.clientWidth - 4; const k = Math.min(0.3, wrap / 794); scalePaper(el, k); el.style.height = Math.round(760 * k) + 'px'; });
+      thumbs();
+      form.addEventListener('change', e => { if (e.target.name === 's-template') { $$('.tpl').forEach(t => t.classList.toggle('on', t.dataset.tpl === e.target.value)); } });
+      form.addEventListener('click', e => {
+        const b = e.target.closest('[data-show]');
+        if (b) NF.modal({ title: 'Aperçu — ' + NF.TEMPLATES.find(t => t[0] === b.dataset.show)[1], size: 'xl', body: '<div class="prev-modal">' + NF.renderPaper(sampleDoc(), { template: b.dataset.show }) + '</div>', onOpen: el => { const w = el.querySelector('.prev-modal'); const k = Math.min(1, (w.clientWidth - 8) / 794); scalePaper(w, k); } });
+        if (e.target.closest('[data-show-letter]')) {
+          const d = { ...sampleDoc(), dueDate: NF.addDays(NF.today(), -12), issueDate: NF.addDays(NF.today(), -42) };
+          NF.modal({ title: 'Aperçu — lettre de relance', size: 'xl', body: '<div class="prev-modal">' + NF.renderReminderLetter(d, { template: s.template }) + '</div>', onOpen: el => { const w = el.querySelector('.prev-modal'); scalePaper(w, Math.min(1, (w.clientWidth - 8) / 794)); } });
+        }
+      });
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        s.template = form.querySelector('input[name=s-template]:checked')?.value || 'classique';
+        await save(s);
+      });
+    }
+    if (tab === 'sauvegarde') {
+      NF.root.addEventListener('click', async e => {
+        const a = e.target.closest('[data-act]'); if (!a) return;
+        if (a.dataset.act === 'export') { NF.data.saveSettings({ ...NF.state.settings, lastBackup: NF.today() }).catch(() => { }); NF.download('nosfacture-sauvegarde-' + acc.name + '-' + NF.today() + '.json', JSON.stringify(exportData(), null, 1), 'application/json'); }
+        if (a.dataset.act === 'copy-json') NF.copyText(JSON.stringify(exportData()));
+        if (a.dataset.act === 'demo') { a.disabled = true; await NF.loadDemo(); location.hash = '#tableau-de-bord'; }
+        if (a.dataset.act === 'demo-del') { if (await NF.confirm('Supprimer la démonstration', 'Tous les éléments marqués « Démo » seront supprimés.', { ok: 'Supprimer', danger: true })) { await NF.removeDemo(); NF.route(); } }
+      });
+      $('#imp-file').addEventListener('change', async e => {
+        const file = e.target.files[0]; if (!file) return;
+        const ie = $('#imp-err'); ie.textContent = '';
+        let data;
+        try { data = JSON.parse(await file.text()); } catch (ex) { ie.textContent = "Ce fichier n'est pas une sauvegarde valide (JSON illisible)."; return; }
+        const clean = validateImport(data);
+        if (!clean) { ie.textContent = "Ce fichier n'est pas une sauvegarde Nosfacture."; return; }
+        const replace = $('#imp-replace').checked;
+        const counts = NF.COLLECTIONS.map(c => clean[c].length + ' ' + ({ documents: 'document(s)', contacts: 'contact(s)', products: 'produit(s)', expenses: 'dépense(s)' }[c])).join(', ');
+        const ok = await NF.confirm('Importer la sauvegarde', (replace ? 'Vos données actuelles seront remplacées par : ' : 'Seront ajoutés ou mis à jour : ') + counts + (clean.settings ? ', ainsi que les paramètres de l\'entreprise.' : '.'), { ok: 'Importer', danger: replace });
+        if (!ok) { e.target.value = ''; return; }
+        NF.toast('Import en cours…');
+        try {
+          if (replace) for (const c of NF.COLLECTIONS) await NF.data.removeMany(c, NF.data.list(c).map(x => x.id));
+          for (const c of NF.COLLECTIONS) if (clean[c].length) await NF.data.putMany(c, clean[c]);
+          if (clean.settings) await NF.data.saveSettings({ ...NF.state.settings, ...clean.settings, company: { ...NF.state.settings.company, ...(clean.settings.company || {}) }, prefixes: { ...NF.state.settings.prefixes, ...(clean.settings.prefixes || {}) }, modules: { ...NF.state.settings.modules, ...(clean.settings.modules || {}) }, listColumns: { ...NF.state.settings.listColumns, ...(clean.settings.listColumns || {}) } });
+          NF.toast('Import terminé.', 'ok'); location.hash = '#tableau-de-bord';
+        } catch (ex) { console.error(ex); ie.textContent = "L'import s'est interrompu : une partie des données a pu être enregistrée."; }
+      });
+    }
+  };
+
+  const saveBar = () => '<p class="err" id="set-err" role="alert" style="margin-top:12px"></p><div class="sticky-save"><button class="btn pri" type="submit">' + icon('check') + 'Enregistrer les modifications</button></div>';
+  const logoPrev = src => src ? '<img src="' + esc(src) + '" alt="Logo de l\'entreprise"><button type="button" class="btn sm danger" id="logo-del">' + icon('trash') + 'Retirer le logo</button>' : '<span class="muted">Aucun logo : le nom de l\'entreprise s\'affichera en tête des documents.</span>';
+  async function save(s) {
+    try { await NF.data.saveSettings(s); NF.toast('Paramètres enregistrés.', 'ok'); NF.route(); }
+    catch (e) { NF.toast("Les paramètres n'ont pas pu être enregistrés.", 'bad'); }
+  }
+
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 480 / img.width, 200 / img.height);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        let out = c.toDataURL('image/png');
+        if (out.length > 150000) {
+          const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height;
+          const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(c, 0, 0);
+          out = c2.toDataURL('image/jpeg', 0.85);
+        }
+        resolve(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+      img.src = url;
+    });
+  }
+
+  function exportData() {
+    const a = NF.state.account;
+    return { app: 'nosfacture', version: 1, exportedAt: new Date().toISOString(), account: { name: a.name, email: a.email }, settings: NF.state.settings, ...Object.fromEntries(NF.COLLECTIONS.map(c => [c, NF.data.list(c)])) };
+  }
+  function validateImport(d) {
+    if (!d || typeof d !== 'object' || d.app !== 'nosfacture') return null;
+    const okId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
+    const out = {};
+    for (const c of NF.COLLECTIONS) {
+      const arr = Array.isArray(d[c]) ? d[c] : [];
+      out[c] = arr.filter(x => x && typeof x === 'object' && !Array.isArray(x) && okId(x.id)).map(x => JSON.parse(JSON.stringify(x)));
+    }
+    out.documents = out.documents.filter(x => NF.TYPES[x.type] && Array.isArray(x.items)).map(x => ({ ...x, client: x.client || {}, payments: Array.isArray(x.payments) ? x.payments : [] }));
+    out.contacts = out.contacts.filter(x => typeof x.name === 'string');
+    out.products = out.products.filter(x => typeof x.name === 'string');
+    out.expenses = out.expenses.filter(x => typeof x.date === 'string');
+    if (d.settings && typeof d.settings === 'object') {
+      const { dismissed, ...rest } = d.settings; void dismissed;
+      out.settings = rest;
+    }
+    return out;
+  }
+
+  /* ---------- Démonstration ---------- */
+  NF.hasDemo = () => NF.COLLECTIONS.some(c => NF.data.list(c).some(x => x.demo));
+  NF.removeDemo = async function () {
+    for (const c of NF.COLLECTIONS) await NF.data.removeMany(c, NF.data.list(c).filter(x => x.demo).map(x => x.id));
+    NF.toast('Données de démonstration supprimées.', 'ok');
+  };
+  NF.loadDemo = async function () {
+    NF.toast('Chargement de la démonstration…');
+    const S = NF.state.settings, vat = 0;
+    const mk = (o) => ({ id: NF.uid(), demo: true, ...o });
+    // Les montants de la démonstration sont écrits en FCFA : on les convertit grossièrement dans la devise du compte
+    const RATE = { XOF: 1, XAF: 1, GNF: 14.5, CDF: 4.9, MGA: 7.6, MRU: 0.065, MAD: 0.0165, DZD: 0.23, TND: 0.0052 }[S.currency] ?? 1;
+    const sc = x => { const y = x * RATE; if (RATE === 1 || y <= 0) return x; const p = 10 ** Math.max(0, Math.floor(Math.log10(y)) - 1); return Math.max(1, Math.round(y / p) * p); };
+    const MKT = NF.market(), pm = n => { const i = ['Orange Money', 'MTN MoMo', 'Moov Money', 'Wave'].indexOf(n); return i < 0 ? n : (MKT.money[i] || MKT.money[0]); };
+    const contacts = [
+      mk({ kind: 'client', name: 'Kouadio Bâtiment SARL', contactName: 'M. Kouadio', phone: '+225 07 11 22 33 44', email: 'contact@kouadio-batiment.example', address: 'Zone industrielle, lot 45', city: 'Yopougon', country: "Côte d'Ivoire", ncc: '2010457 K', rccm: 'CI-ABJ-2015-B-04521', notes: '' }),
+      mk({ kind: 'client', name: 'Restaurant Le Baobab', contactName: 'Mme Traoré', phone: '+225 05 44 55 66 77', email: 'baobab@example.com', address: 'Boulevard Latrille', city: 'Cocody', country: "Côte d'Ivoire", ncc: '1834521 T', rccm: '', notes: '' }),
+      mk({ kind: 'client', name: 'Aya Couture', contactName: 'Aya Koné', phone: '+225 01 23 45 67 89', email: '', address: 'Marché de Treichville', city: 'Abidjan', country: "Côte d'Ivoire", ncc: '', rccm: '', notes: 'Préfère être relancée par WhatsApp.' }),
+      mk({ kind: 'client', name: 'Groupe Scolaire Les Palmiers', contactName: 'Le Directeur', phone: '+225 27 22 00 11 22', email: 'direction@lespalmiers.example', address: 'Riviera 3', city: 'Abidjan', country: "Côte d'Ivoire", ncc: '1956012 P', rccm: 'CI-ABJ-2009-B-11876', notes: '' }),
+      mk({ kind: 'client', name: "Transports N'Guessan", contactName: "Yao N'Guessan", phone: '+225 07 98 76 54 32', email: 'nguessan.transports@example.com', address: 'Gare routière', city: 'Bouaké', country: "Côte d'Ivoire", ncc: '2103398 N', rccm: '', notes: '' }),
+      mk({ kind: 'fournisseur', name: 'Ets Diallo & Frères', contactName: 'Ibrahim Diallo', phone: '+225 05 01 02 03 04', email: '', address: 'Adjamé, Rue 12', city: 'Abidjan', country: "Côte d'Ivoire", ncc: '', rccm: '', notes: '' }),
+      mk({ kind: 'fournisseur', name: 'Imprimerie du Plateau', contactName: '', phone: '+225 27 20 30 40 50', email: '', address: 'Plateau', city: 'Abidjan', country: "Côte d'Ivoire", ncc: '', rccm: '', notes: '' }),
+    ];
+    contacts.forEach(c => { c.country = MKT.name; c.city = MKT.city; if (c.phone) c.phone = c.phone.replace('+225', MKT.dial); });
+    const products = [
+      mk({ name: 'Création de site web vitrine', code: 'WEB-01', kind: 'service', unit: 'forfait', price: 450000, vat, description: "Conception, intégration et mise en ligne d'un site de 5 pages." }),
+      mk({ name: 'Maintenance informatique', code: 'MAINT', kind: 'service', unit: 'mois', price: 75000, vat, description: 'Contrat mensuel : interventions et mises à jour.' }),
+      mk({ name: 'Formation bureautique', code: 'FORM-XL', kind: 'service', unit: 'jour', price: 120000, vat, description: 'Formation Excel et Word, jusqu\'à 8 participants.' }),
+      mk({ name: 'Ordinateur portable 15 pouces', code: 'PC-15', kind: 'produit', unit: 'pièce', price: 385000, vat, description: '8 Go de RAM, SSD 256 Go.' }),
+      mk({ name: "Cartouche d'encre noire", code: 'ENC-N', kind: 'produit', unit: 'pièce', price: 18500, vat, description: '' }),
+      mk({ name: 'Hébergement web annuel', code: 'HEB-12', kind: 'service', unit: 'an', price: 60000, vat, description: 'Nom de domaine et hébergement pour un an.' }),
+      mk({ name: 'Installation réseau Wi-Fi', code: 'NET-WIFI', kind: 'service', unit: 'forfait', price: 150000, vat, description: '' }),
+      mk({ name: 'Rame de papier A4', code: 'PAP-A4', kind: 'produit', unit: 'paquet', price: 3500, vat, description: '500 feuilles, 80 g.' }),
+    ];
+    products.forEach(p => { p.price = sc(p.price); });
+    // Les contacts et produits doivent exister pour la numérotation et les liens
+    await NF.data.putMany('contacts', contacts);
+    await NF.data.putMany('products', products);
+    const cl = i => { const c = contacts[i]; return { clientId: c.id, client: { name: c.name, contactName: c.contactName, address: c.address, city: c.city, country: c.country, ncc: c.ncc, rccm: c.rccm, email: c.email, phone: c.phone } }; };
+    const line = (pi, qty, discount = 0) => { const p = products[pi]; return { id: NF.uid(), productId: p.id, name: p.name, desc: p.description, qty, unit: p.unit, price: p.price, discount, vat: p.vat }; };
+    const ago = n => NF.addDays(NF.today(), -n);
+    const plan = [
+      // [type, jours passés, client, lignes, payé ('full' | montant | 0), méthode, état devis]
+      ['facture', 300, 0, [line(0, 1), line(5, 1)], 'full', 'Virement bancaire'],
+      ['facture', 260, 3, [line(2, 3), line(7, 20)], 'full', 'Chèque'],
+      ['facture', 220, 1, [line(6, 1), line(3, 2)], 'full', 'Orange Money'],
+      ['facture', 180, 4, [line(1, 6, 10)], 'full', 'Wave'],
+      ['facture', 140, 0, [line(3, 4), line(4, 6)], 'full', 'Virement bancaire'],
+      ['facture', 100, 2, [line(0, 1, 15)], 200000, 'MTN MoMo'],
+      ['facture', 75, 3, [line(1, 3), line(7, 40)], 'full', 'Espèces'],
+      ['facture', 48, 4, [line(6, 1), line(3, 1)], 0, 'Virement bancaire'],
+      ['facture', 30, 1, [line(2, 2)], 'full', 'Orange Money'],
+      ['facture', 12, 0, [line(1, 1), line(4, 4)], 0, 'Wave'],
+      ['facture', 2, 3, [line(5, 1), line(7, 10)], 0, 'Moov Money'],
+      ['devis', 20, 4, [line(0, 1), line(5, 1), line(1, 12, 10)], 0, '', 'pending'],
+      ['devis', 60, 1, [line(6, 1)], 0, '', 'accepted'],
+      ['proforma', 8, 2, [line(3, 2), line(4, 2)], 0, 'Orange Money'],
+      ['acompte', 58, 1, [{ ...line(6, 1), name: 'Acompte de 50 % : ' + products[6].name, price: Math.round(products[6].price / 2) }], 'full', 'Virement bancaire'],
+      ['avoir', 20, 3, [line(7, 10)], 0, 'Espèces'],
+      ['recu', 100, 2, [{ ...line(0, 1), name: 'Règlement partiel : ' + products[0].name, price: sc(200000), productId: '' }], 'full', 'MTN MoMo'],
+      ['livraison', 45, 4, [line(6, 1), line(3, 1)], 0, ''],
+    ];
+    const docs = [];
+    for (const [type, days, ci, items, paid, method, qs] of plan) {
+      const issueDate = ago(days);
+      const d = NF.newDoc(type, { ...cl(ci), items, issueDate, saleDate: issueDate, paymentMethod: pm(method), demo: true });
+      d.dueDate = NF.TYPES[type].group === 'quote' ? NF.addDays(issueDate, 30) : NF.addDays(issueDate, 30);
+      if (qs) d.status = qs;
+      d.number = NF.nextNumber(type, issueDate);
+      const t = NF.calc(d);
+      if (paid === 'full') d.payments = [{ id: NF.uid(), date: NF.addDays(issueDate, 9), amount: t.ttc, method: pm(method) }];
+      else if (paid) d.payments = [{ id: NF.uid(), date: NF.addDays(issueDate, 5), amount: sc(paid), method: pm(method) }];
+      d.totals = NF.calc(d);
+      d.createdAt = NF.parseDate(issueDate).getTime() + 9 * 3600000;
+      NF.state.documents[d.id] = d; // pour la numérotation suivante
+      docs.push(d);
+    }
+    await NF.data.putMany('documents', docs);
+    const exp = (days, sup, category, description, amount, method, paid = true) => mk({ date: ago(days), number: '', supplierId: sup ? contacts[sup].id : '', supplier: sup ? contacts[sup].name : '', category, description, amount: sc(amount), vat: category === 'Loyer' || category === 'Salaires et charges' || category === 'Frais bancaires et Mobile Money' ? 0 : vat, paid, method: pm(method), currency: S.currency });
+    const expenses = [
+      exp(280, 5, 'Achats de marchandises', 'Ordinateurs portables (lot de 6)', 1650000, 'Virement bancaire'),
+      exp(150, 5, 'Achats de marchandises', "Cartouches d'encre et papier", 180000, 'Espèces'),
+      exp(90, 6, 'Marketing et publicité', 'Cartes de visite et flyers', 65000, 'Orange Money'),
+      exp(60, 0, 'Loyer', 'Loyer du bureau', 250000, 'Virement bancaire'),
+      exp(30, 0, 'Loyer', 'Loyer du bureau', 250000, 'Virement bancaire'),
+      exp(25, 0, 'Téléphone et internet', 'Abonnement fibre', 35000, 'Wave'),
+      exp(14, 0, 'Carburant', 'Déplacements clients', 42000, 'Espèces'),
+      exp(5, 0, 'Frais bancaires et Mobile Money', 'Frais de retrait Mobile Money', 6500, 'Orange Money'),
+      exp(3, 5, 'Achats de marchandises', 'Routeurs Wi-Fi', 210000, 'Virement bancaire', false),
+    ];
+    await NF.data.putMany('expenses', expenses);
+    NF.toast('Démonstration chargée : ' + docs.length + ' documents, ' + contacts.length + ' contacts, ' + products.length + ' produits.', 'ok');
+  };
+}
