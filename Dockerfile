@@ -1,7 +1,7 @@
 # Nosfacture — image du serveur (Node 22, aucune dépendance à installer)
 FROM node:22-alpine
 WORKDIR /app
-COPY package.json index.html ./
+COPY package.json index.html sw.js manifest.webmanifest ./
 COPY css ./css
 COPY js ./js
 COPY vendor ./vendor
