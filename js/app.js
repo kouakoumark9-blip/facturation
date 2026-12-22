@@ -80,7 +80,7 @@
     [/^nouveau-contact$/, () => NF.views.contactEdit(null)],
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
-    [/^rapports(?:-(ventes|clients|produits|impayes|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
+    [/^rapports(?:-(ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
     [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],

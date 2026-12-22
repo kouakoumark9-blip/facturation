@@ -3,7 +3,7 @@
   const NF = window.NF;
   const { $, esc, icon } = NF;
   const docTotals = d => d.totals || NF.calc(d);
-  const TABS = [['ventes', 'CA'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['resultat', 'Revenus et dépenses']];
+  const TABS = [['ventes', 'CA'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['echeancier', 'Échéancier'], ['tva', 'TVA'], ['resultat', 'Revenus et dépenses']];
 
   NF.views.reports = function (tab) {
     const s = NF.state.settings, cur = s.currency, m = v => NF.money(v, cur);
@@ -100,6 +100,45 @@
         '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(tot.rev) + '</td><td class="num">' + m(tot.exp) + '</td><td class="num">' + m(tot.res) + '</td></tr></tfoot></table></div></div>' +
         '<div class="card"><h2>Dépenses par catégorie</h2>' + (catRows.length ? catRows.map(([c, v]) => '<div class="hbar" style="margin-bottom:12px"><small><strong>' + esc(c) + '</strong> — ' + m(v) + '</small><div class="track"><div class="fill" style="background:var(--brown);width:' + (v / (tot.exp || 1) * 100) + '%"></div></div></div>').join('') : '<p class="muted">Aucune dépense en ' + year + '.</p>') + '</div></div>';
       csv = [['Mois', 'Revenus', 'Dépenses', 'Résultat'], rows.map(r => [r.m, NF.csvNum(r.rev), NF.csvNum(r.exp), NF.csvNum(r.res)])];
+    }
+
+
+    if (tab === 'tva') {
+      const rows = NF.MONTHS_FULL.map(mn => ({ m: mn, base: 0, col: 0, ded: 0 })), rates = {};
+      sales.forEach(d => { const t = docTotals(d), k = sign(d), r = rows[+d.issueDate.slice(5, 7) - 1]; r.base += k * t.ht; r.col += k * t.tva;
+        Object.entries(t.byRate || {}).forEach(([rt, v]) => { const a = rates[rt] = rates[rt] || { base: 0, tva: 0 }; a.base += k * v.base; a.tva += k * v.tva; }); });
+      expenses.forEach(x => { rows[+x.date.slice(5, 7) - 1].ded += NF.expenseTotals(x).tva; });
+      const tot = rows.reduce((a, r) => ({ base: a.base + r.base, col: a.col + r.col, ded: a.ded + r.ded }), { base: 0, col: 0, ded: 0 }), due = tot.col - tot.ded;
+      const rateRows = Object.entries(rates).sort((a, b) => a[0] - b[0]);
+      body = '<div class="card"><h2>' + (due >= 0 ? 'TVA à reverser en ' + year + ' : ' + m(due) : 'Crédit de TVA en ' + year + ' : ' + m(-due)) + '</h2>' +
+        '<p class="muted small" style="margin-top:0">TVA collectée (factures, acomptes et soldes, moins les avoirs, à la date du document) moins TVA récupérable saisie sur vos dépenses. Chiffres indicatifs : confirmez la méthode (débits ou encaissements) et les taux avec votre administration fiscale ou votre comptable.</p>' +
+        '<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><div class="card" style="margin:0"><small class="muted">TVA collectée</small><br><strong style="font-size:20px">' + m(tot.col) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">TVA récupérable</small><br><strong style="font-size:20px">' + m(tot.ded) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Ventes HT</small><br><strong style="font-size:20px">' + m(tot.base) + '</strong></div></div></div>' +
+        '<div class="dash"><div class="card"><div class="scroll"><table class="tbl stack" id="rep-table"><thead><tr><th>Mois</th><th class="num">Ventes HT</th><th class="num">TVA collectée</th><th class="num">TVA récupérable</th><th class="num">TVA nette</th></tr></thead><tbody>' +
+        rows.map(r => '<tr><td>' + esc(r.m) + '</td><td class="num">' + m(r.base) + '</td><td class="num">' + m(r.col) + '</td><td class="num">' + m(r.ded) + '</td><td class="num"><strong>' + m(r.col - r.ded) + '</strong></td></tr>').join('') +
+        '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(tot.base) + '</td><td class="num">' + m(tot.col) + '</td><td class="num">' + m(tot.ded) + '</td><td class="num">' + m(due) + '</td></tr></tfoot></table></div></div>' +
+        '<div class="card"><h2>TVA collectée par taux</h2>' + (rateRows.length ? '<table class="tbl"><thead><tr><th>Taux</th><th class="num">Base HT</th><th class="num">TVA</th></tr></thead><tbody>' + rateRows.map(([r, v]) => '<tr><td>' + NF.pct(r) + '</td><td class="num">' + m(v.base) + '</td><td class="num">' + m(v.tva) + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucune TVA collectée en ' + year + '.</p>') + '</div></div>';
+      csv = [['Mois', 'Ventes HT', 'TVA collectée', 'TVA récupérable', 'TVA nette'], rows.map(r => [r.m, NF.csvNum(r.base), NF.csvNum(r.col), NF.csvNum(r.ded), NF.csvNum(r.col - r.ded)])];
+    }
+
+    if (tab === 'echeancier') {
+      const today = NF.today(), dayDiff = iso => Math.round((Date.parse(iso) - Date.parse(today)) / 864e5);
+      const BUCKETS = [['late', 'En retard'], ['w1', "Cette semaine (0 à 7 jours)"], ['w2', 'Dans 8 à 14 jours'], ['d30', 'Dans 15 à 30 jours'], ['d60', 'Dans 31 à 60 jours'], ['later', 'Dans plus de 60 jours'], ['none', "Sans date d'échéance"]];
+      const bucket = d => { if (!d.dueDate) return 'none'; const n = dayDiff(d.dueDate); return n < 0 ? 'late' : n <= 7 ? 'w1' : n <= 14 ? 'w2' : n <= 30 ? 'd30' : n <= 60 ? 'd60' : 'later'; };
+      const open = docs.filter(d => NF.SALES_TYPES.includes(d.type)).map(d => ({ d, t: NF.calc(d) })).filter(x => x.t.rest > 0).sort((a, b) => (a.d.dueDate || '9999').localeCompare(b.d.dueDate || '9999'));
+      const by = Object.fromEntries(BUCKETS.map(([k]) => [k, []])); open.forEach(x => by[bucket(x.d)].push(x));
+      const sum = list => list.reduce((a, x) => a + x.t.rest, 0);
+      const toPay = NF.data.list('expenses').filter(x => !x.paid && (x.currency || cur) === cur), payTotal = toPay.reduce((a, x) => a + NF.expenseTotals(x).ttc, 0);
+      const inTotal = sum(open), late = sum(by.late);
+      body = '<div class="card"><h2>À encaisser : ' + m(inTotal) + '</h2><p class="muted small" style="margin-top:0">Factures, acomptes et soldes non réglés, classés selon leur date d\'échéance (tous les exercices, document par document).</p>' +
+        '<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><div class="card" style="margin:0"><small class="muted">Dont en retard</small><br><strong style="font-size:20px;color:' + (late ? 'var(--bad)' : 'inherit') + '">' + m(late) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Dépenses à payer</small><br><strong style="font-size:20px">' + m(payTotal) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Solde prévisionnel</small><br><strong style="font-size:20px;color:' + (inTotal - payTotal < 0 ? 'var(--bad)' : 'inherit') + '">' + m(inTotal - payTotal) + '</strong></div></div></div>' +
+        BUCKETS.filter(([k]) => by[k].length).map(([k, l]) => '<div class="card"><details' + (k === 'late' || k === 'w1' ? ' open' : '') + '><summary style="cursor:pointer"><strong>' + l + '</strong> — ' + by[k].length + ' facture' + (by[k].length > 1 ? 's' : '') + ' · <strong>' + m(sum(by[k])) + '</strong></summary>' +
+          '<div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Client</th><th>Échéance</th><th class="num">Reste dû</th></tr></thead><tbody>' + by[k].map(x => '<tr class="click" onclick="location.hash=\'#document-' + x.d.id + '\'"><td><a href="#document-' + x.d.id + '">' + esc(x.d.number) + '</a></td><td>' + esc(x.d.client?.name || '') + '</td><td>' + (x.d.dueDate ? NF.fdate(x.d.dueDate) : '—') + '</td><td class="num">' + m(x.t.rest) + '</td></tr>').join('') + '</tbody></table></div></details></div>').join('') +
+        (open.length ? '' : '<div class="card"><p class="muted">Aucune facture en attente de règlement.</p></div>');
+      csv = [['Tranche', 'Facture', 'Client', 'Échéance', 'Reste dû'], open.map(x => [BUCKETS.find(b => b[0] === bucket(x.d))[1], x.d.number, x.d.client?.name, x.d.dueDate ? NF.fdate(x.d.dueDate) : '', NF.csvNum(x.t.rest)])];
     }
 
     NF.render('<div class="page-head"><h1>Rapports</h1><div class="actions"><label class="sr" for="rep-year">Année</label><select id="rep-year" style="width:auto">' + years.map(y => '<option' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>' +

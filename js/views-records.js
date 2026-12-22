@@ -295,8 +295,9 @@
 
   /* ---------- Dépenses ---------- */
   NF.expenseTotals = x => {
-    const ht = NF.toNum(x.amount);
-    return { ht, tva: 0, ttc: ht };
+    // Le montant saisi est le total payé ; la TVA récupérable (taux en %) y est comprise
+    const ttc = NF.toNum(x.amount), r = Math.max(0, NF.toNum(x.vat)), tva = r ? ttc * r / (100 + r) : 0;
+    return { ht: ttc - tva, tva, ttc };
   };
 
   NF.views.expenses = function () {
@@ -350,7 +351,8 @@
         '<div class="field"><label for="x-supplier">Fournisseur</label><input id="x-supplier" list="dl-sup" value="' + esc(x.supplier) + '" autocomplete="off" placeholder="Nom du fournisseur"><datalist id="dl-sup">' + sups.map(c => '<option value="' + esc(c.name) + '">').join('') + '</datalist></div>' +
         NF.select('x-category', 'Catégorie', NF.EXPENSE_CATEGORIES, x.category) +
         NF.input('x-description', 'Description', x.description, { cls: 'span2' }) +
-        NF.input('x-amount', 'Montant (' + NF.cur(x.currency).sym + ')', x.amount, { req: true, attrs: 'inputmode="decimal"' }) +
+        NF.input('x-amount', 'Montant payé (' + NF.cur(x.currency).sym + ')', x.amount, { req: true, attrs: 'inputmode="decimal"' }) +
+        (NF.market().vat > 0 || s.vatEnabled ? NF.select('x-vat', 'TVA récupérable comprise dans ce montant', [['0', 'Aucune'], ...NF.lineVatRates().filter(r => r > 0).map(r => [String(r), NF.pct(r)])], String(NF.toNum(x.vat) || 0), { attrs: 'title="Sert au rapport de TVA : TVA déductible"' }) : '') +
         '<label class="check"><input type="checkbox" id="x-paid"' + (x.paid ? ' checked' : '') + '> Dépense déjà payée</label>' +
         NF.select('x-method', 'Mode de paiement', NF.methodOptions(x.method), x.method) +
         '<label class="check span2" id="x-save-wrap" hidden><input type="checkbox" id="x-save" checked> Ajouter ce fournisseur à mes contacts</label>' +
@@ -369,7 +371,7 @@
           const name = v['x-supplier'].trim();
           let sup = sups.find(c => c.name === name);
           if (!sup && name && v['x-save']) { sup = { id: NF.uid(), kind: 'fournisseur', name, contactName: '', email: '', phone: '', address: '', city: '', country: '', ncc: '', rccm: '', notes: '' }; await NF.data.put('contacts', sup); }
-          Object.assign(x, { date: v['x-date'] || NF.today(), number: v['x-number'], supplier: name, supplierId: sup?.id || '', category: v['x-category'], description: v['x-description'], amount: NF.toNum(v['x-amount']), vat: 0, paid: v['x-paid'], method: v['x-method'] });
+          Object.assign(x, { date: v['x-date'] || NF.today(), number: v['x-number'], supplier: name, supplierId: sup?.id || '', category: v['x-category'], description: v['x-description'], amount: NF.toNum(v['x-amount']), vat: NF.toNum(v['x-vat']), paid: v['x-paid'], method: v['x-method'] });
           await NF.data.put('expenses', x);
           NF.closeModal(); NF.toast('Dépense enregistrée.', 'ok');
           if (location.hash === '#depenses') NF.route(); else location.hash = '#depenses';

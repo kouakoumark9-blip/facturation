@@ -1233,6 +1233,7 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .docbar .statebtn.st-overdue{background:#b3261e;border-color:#b3261e;color:#fff}
 .docbar .statebtn.st-sent{background:#e6f1f4;border-color:#9fc4d1;color:#0b5670}
 .docbar .statebtn.st-cancelled{background:#eceff1;color:#5b6a71}
+@media(max-width:700px){.docbar .dd:has(.statebtn){grid-column:1/-1}.docbar .dd:has(.statebtn) .statebtn{width:100%;justify-content:center;margin-left:0}}
 </style>
 </head>
 <body>
@@ -2305,10 +2306,14 @@ window.NF = window.NF || {};
       ht += c.ht; tva += c.tva;
       if (vatOn && c.vat) { byRate[c.vat] = byRate[c.vat] || { base: 0, tva: 0 }; byRate[c.vat].base += c.ht; byRate[c.vat].tva += c.tva; }
     });
+    // Remise globale (en %) appliquée à tout le document : le HT et la TVA de chaque taux sont réduits dans la même proportion
+    const gd = Math.min(100, Math.max(0, NF.toNum(doc.globalDiscount))), gross = NF.round(ht, dec);
+    if (gd > 0) { const f = 1 - gd / 100; ht *= f; tva *= f; Object.values(byRate).forEach(r => { r.base *= f; r.tva *= f; }); }
     ht = NF.round(ht, dec); tva = NF.round(tva, dec);
+    const discount = gd > 0 ? NF.round(gross - ht, dec) : 0;
     const ttc = NF.round(ht + tva, dec);
     const paid = NF.round((doc.payments || []).reduce((s, p) => s + NF.toNum(p.amount), 0), dec);
-    return { ht, tva, ttc, byRate, paid, rest: NF.round(Math.max(0, ttc - paid), dec) };
+    return { ht, tva, ttc, byRate, paid, gross, discount, gd, rest: NF.round(Math.max(0, ttc - paid), dec) };
   };
 
   // État affiché : { key, label, cls }
@@ -2449,7 +2454,7 @@ window.NF = window.NF || {};
       paymentMethod: src.paymentMethod, sourceId: src.id,
       seller: NF.clone(src.seller || base.seller), subject: src.subject || '', salesperson: src.salesperson || '', template: src.template || '', showDiscount: !!src.showDiscount,
       hideSignature: !!src.hideSignature, reverseCharge: !!src.reverseCharge, place: src.place || base.place,
-      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang,
+      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang, globalDiscount: src.globalDiscount || 0, internalNote: src.internalNote || '',
     };
     return d;
   };
@@ -2615,6 +2620,7 @@ window.NF = window.NF || {};
     const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">' + L('Montants exprimés en ') + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
+      (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + ' ' + NF.pct(t.gd) + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
       (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
       (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
@@ -3025,7 +3031,7 @@ window.NF = window.NF || {};
       panel('reglements', 'Règlements et suivi', [
         NF.moduleOn('payments') && tile('#paiements', 'Règlements reçus', 'wallet', 'pink'), NF.moduleOn('expenses') && tile('#depenses', 'Dépenses', 'receipt', 'green'),
         tile('#rapports-impayes', 'Impayés et relances', 'send'), tile('#rapports-ventes', 'Rapports de ventes', 'eye'),
-        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-resultat', 'Résultat', 'swap')]) +
+        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-echeancier', 'Échéancier', 'wallet'), tile('#rapports-tva', 'Rapport de TVA', 'copy'), tile('#rapports-resultat', 'Résultat', 'swap')]) +
       panel('compte', 'Mon compte', [
         tile('#parametres-entreprise', 'Mon entreprise', 'user', 'green'), tile('#parametres-options', 'Mes options', 'gear'),
         tile('#parametres-impression', 'Modèles et impression', 'print'), tile('#parametres-numerotation', 'Numérotation', 'file'),
@@ -3455,6 +3461,8 @@ window.NF = window.NF || {};
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
+      '<div class="grid g2" style="margin-bottom:6px">' + NF.input('d-gd', 'Remise globale sur le document (%)', doc.globalDiscount || '', { attrs: 'inputmode="decimal" placeholder="0"' }) +
+        NF.textarea('d-internal', 'Note interne (jamais imprimée ni envoyée)', doc.internalNote || '', { rows: 2 }) + '</div>' +
       (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
         return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
           (deps.length ? NF.select('d-dept', 'Service émetteur', [['', '— Entreprise (par défaut) —'], ...deps.map(d => [d.id, d.name])], doc.departmentId || '', { attrs: 'title="Ses coordonnées remplacent celles de l\'entreprise sur ce document"' }) : '') +
@@ -3524,6 +3532,7 @@ window.NF = window.NF || {};
       const t = NF.calc(doc);
       const rates = Object.keys(t.byRate).sort((a, b) => a - b);
       $('#totals').innerHTML = '' +
+        (t.discount > 0 ? '<tr><td>Sous-total</td><td>' + M(t.gross) + '</td></tr><tr><td>Remise ' + NF.pct(t.gd) + '</td><td>−' + M(t.discount) + '</td></tr>' : '') +
         (on ? '<tr><td>Total HT</td><td>' + M(t.ht) + '</td></tr>' : '') +
         (on ? (rates.length ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + '</td><td>' + M(t.byRate[r].tva) + '</td></tr>').join('') : '<tr><td>Total TVA</td><td>' + M(0) + '</td></tr>') : '') +
         '<tr class="grand"><td>' + (on ? 'Total TTC' : 'Total') + '</td><td>' + M(t.ttc) + '</td></tr>';
@@ -3607,6 +3616,7 @@ window.NF = window.NF || {};
     /* ----- Saisie ----- */
     form.addEventListener('input', e => {
       const el = e.target;
+      if (el.id === 'd-gd') { doc.globalDiscount = Math.min(100, Math.max(0, NF.toNum(el.value))); refresh(); return; }
       const tr = el.closest('tr[data-line]');
       if (tr && el.dataset.f === 'unit' && el.tagName === 'SELECT' && el.value === '__custom') {
         const l = doc.items.find(x => x.id === tr.dataset.line);
@@ -3676,7 +3686,7 @@ window.NF = window.NF || {};
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
       doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
-      doc.lang = v['d-lang'] || 'fr'; if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
+      doc.lang = v['d-lang'] || 'fr'; doc.globalDiscount = Math.min(100, Math.max(0, NF.toNum(v['d-gd']))); doc.internalNote = String(v['d-internal'] || '').trim(); if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];
@@ -3772,6 +3782,7 @@ window.NF = window.NF || {};
     const contact = doc.clientId ? NF.data.get('contacts', doc.clientId) : null;
 
     const sideHtml = '<aside class="stack-gap">' +
+      (doc.internalNote ? '<div class="card" style="background:#fbf6e9"><h2>Note interne</h2><p style="white-space:pre-wrap;margin:0">' + esc(doc.internalNote) + '</p><small class="muted">Visible seulement dans l\'application.</small></div>' : '') +
       '<div class="card summary"><h2>Résumé</h2><dl>' +
       '<dt>Total</dt><dd>' + m(t.ttc) + '</dd>' +
       (g === 'invoice' ? '<dt>' + (doc.type === 'avoir' ? 'Remboursé' : 'Payé') + '</dt><dd>' + m(t.paid) + '</dd><dt>Reste</dt><dd class="rest">' + m(t.rest) + '</dd>' : '') +
@@ -4343,8 +4354,9 @@ window.NF = window.NF || {};
 
   /* ---------- Dépenses ---------- */
   NF.expenseTotals = x => {
-    const ht = NF.toNum(x.amount);
-    return { ht, tva: 0, ttc: ht };
+    // Le montant saisi est le total payé ; la TVA récupérable (taux en %) y est comprise
+    const ttc = NF.toNum(x.amount), r = Math.max(0, NF.toNum(x.vat)), tva = r ? ttc * r / (100 + r) : 0;
+    return { ht: ttc - tva, tva, ttc };
   };
 
   NF.views.expenses = function () {
@@ -4398,7 +4410,8 @@ window.NF = window.NF || {};
         '<div class="field"><label for="x-supplier">Fournisseur</label><input id="x-supplier" list="dl-sup" value="' + esc(x.supplier) + '" autocomplete="off" placeholder="Nom du fournisseur"><datalist id="dl-sup">' + sups.map(c => '<option value="' + esc(c.name) + '">').join('') + '</datalist></div>' +
         NF.select('x-category', 'Catégorie', NF.EXPENSE_CATEGORIES, x.category) +
         NF.input('x-description', 'Description', x.description, { cls: 'span2' }) +
-        NF.input('x-amount', 'Montant (' + NF.cur(x.currency).sym + ')', x.amount, { req: true, attrs: 'inputmode="decimal"' }) +
+        NF.input('x-amount', 'Montant payé (' + NF.cur(x.currency).sym + ')', x.amount, { req: true, attrs: 'inputmode="decimal"' }) +
+        (NF.market().vat > 0 || s.vatEnabled ? NF.select('x-vat', 'TVA récupérable comprise dans ce montant', [['0', 'Aucune'], ...NF.lineVatRates().filter(r => r > 0).map(r => [String(r), NF.pct(r)])], String(NF.toNum(x.vat) || 0), { attrs: 'title="Sert au rapport de TVA : TVA déductible"' }) : '') +
         '<label class="check"><input type="checkbox" id="x-paid"' + (x.paid ? ' checked' : '') + '> Dépense déjà payée</label>' +
         NF.select('x-method', 'Mode de paiement', NF.methodOptions(x.method), x.method) +
         '<label class="check span2" id="x-save-wrap" hidden><input type="checkbox" id="x-save" checked> Ajouter ce fournisseur à mes contacts</label>' +
@@ -4417,7 +4430,7 @@ window.NF = window.NF || {};
           const name = v['x-supplier'].trim();
           let sup = sups.find(c => c.name === name);
           if (!sup && name && v['x-save']) { sup = { id: NF.uid(), kind: 'fournisseur', name, contactName: '', email: '', phone: '', address: '', city: '', country: '', ncc: '', rccm: '', notes: '' }; await NF.data.put('contacts', sup); }
-          Object.assign(x, { date: v['x-date'] || NF.today(), number: v['x-number'], supplier: name, supplierId: sup?.id || '', category: v['x-category'], description: v['x-description'], amount: NF.toNum(v['x-amount']), vat: 0, paid: v['x-paid'], method: v['x-method'] });
+          Object.assign(x, { date: v['x-date'] || NF.today(), number: v['x-number'], supplier: name, supplierId: sup?.id || '', category: v['x-category'], description: v['x-description'], amount: NF.toNum(v['x-amount']), vat: NF.toNum(v['x-vat']), paid: v['x-paid'], method: v['x-method'] });
           await NF.data.put('expenses', x);
           NF.closeModal(); NF.toast('Dépense enregistrée.', 'ok');
           if (location.hash === '#depenses') NF.route(); else location.hash = '#depenses';
@@ -4438,7 +4451,7 @@ window.NF = window.NF || {};
   const NF = window.NF;
   const { $, esc, icon } = NF;
   const docTotals = d => d.totals || NF.calc(d);
-  const TABS = [['ventes', 'CA'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['resultat', 'Revenus et dépenses']];
+  const TABS = [['ventes', 'CA'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['echeancier', 'Échéancier'], ['tva', 'TVA'], ['resultat', 'Revenus et dépenses']];
 
   NF.views.reports = function (tab) {
     const s = NF.state.settings, cur = s.currency, m = v => NF.money(v, cur);
@@ -4535,6 +4548,45 @@ window.NF = window.NF || {};
         '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(tot.rev) + '</td><td class="num">' + m(tot.exp) + '</td><td class="num">' + m(tot.res) + '</td></tr></tfoot></table></div></div>' +
         '<div class="card"><h2>Dépenses par catégorie</h2>' + (catRows.length ? catRows.map(([c, v]) => '<div class="hbar" style="margin-bottom:12px"><small><strong>' + esc(c) + '</strong> — ' + m(v) + '</small><div class="track"><div class="fill" style="background:var(--brown);width:' + (v / (tot.exp || 1) * 100) + '%"></div></div></div>').join('') : '<p class="muted">Aucune dépense en ' + year + '.</p>') + '</div></div>';
       csv = [['Mois', 'Revenus', 'Dépenses', 'Résultat'], rows.map(r => [r.m, NF.csvNum(r.rev), NF.csvNum(r.exp), NF.csvNum(r.res)])];
+    }
+
+
+    if (tab === 'tva') {
+      const rows = NF.MONTHS_FULL.map(mn => ({ m: mn, base: 0, col: 0, ded: 0 })), rates = {};
+      sales.forEach(d => { const t = docTotals(d), k = sign(d), r = rows[+d.issueDate.slice(5, 7) - 1]; r.base += k * t.ht; r.col += k * t.tva;
+        Object.entries(t.byRate || {}).forEach(([rt, v]) => { const a = rates[rt] = rates[rt] || { base: 0, tva: 0 }; a.base += k * v.base; a.tva += k * v.tva; }); });
+      expenses.forEach(x => { rows[+x.date.slice(5, 7) - 1].ded += NF.expenseTotals(x).tva; });
+      const tot = rows.reduce((a, r) => ({ base: a.base + r.base, col: a.col + r.col, ded: a.ded + r.ded }), { base: 0, col: 0, ded: 0 }), due = tot.col - tot.ded;
+      const rateRows = Object.entries(rates).sort((a, b) => a[0] - b[0]);
+      body = '<div class="card"><h2>' + (due >= 0 ? 'TVA à reverser en ' + year + ' : ' + m(due) : 'Crédit de TVA en ' + year + ' : ' + m(-due)) + '</h2>' +
+        '<p class="muted small" style="margin-top:0">TVA collectée (factures, acomptes et soldes, moins les avoirs, à la date du document) moins TVA récupérable saisie sur vos dépenses. Chiffres indicatifs : confirmez la méthode (débits ou encaissements) et les taux avec votre administration fiscale ou votre comptable.</p>' +
+        '<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><div class="card" style="margin:0"><small class="muted">TVA collectée</small><br><strong style="font-size:20px">' + m(tot.col) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">TVA récupérable</small><br><strong style="font-size:20px">' + m(tot.ded) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Ventes HT</small><br><strong style="font-size:20px">' + m(tot.base) + '</strong></div></div></div>' +
+        '<div class="dash"><div class="card"><div class="scroll"><table class="tbl stack" id="rep-table"><thead><tr><th>Mois</th><th class="num">Ventes HT</th><th class="num">TVA collectée</th><th class="num">TVA récupérable</th><th class="num">TVA nette</th></tr></thead><tbody>' +
+        rows.map(r => '<tr><td>' + esc(r.m) + '</td><td class="num">' + m(r.base) + '</td><td class="num">' + m(r.col) + '</td><td class="num">' + m(r.ded) + '</td><td class="num"><strong>' + m(r.col - r.ded) + '</strong></td></tr>').join('') +
+        '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(tot.base) + '</td><td class="num">' + m(tot.col) + '</td><td class="num">' + m(tot.ded) + '</td><td class="num">' + m(due) + '</td></tr></tfoot></table></div></div>' +
+        '<div class="card"><h2>TVA collectée par taux</h2>' + (rateRows.length ? '<table class="tbl"><thead><tr><th>Taux</th><th class="num">Base HT</th><th class="num">TVA</th></tr></thead><tbody>' + rateRows.map(([r, v]) => '<tr><td>' + NF.pct(r) + '</td><td class="num">' + m(v.base) + '</td><td class="num">' + m(v.tva) + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucune TVA collectée en ' + year + '.</p>') + '</div></div>';
+      csv = [['Mois', 'Ventes HT', 'TVA collectée', 'TVA récupérable', 'TVA nette'], rows.map(r => [r.m, NF.csvNum(r.base), NF.csvNum(r.col), NF.csvNum(r.ded), NF.csvNum(r.col - r.ded)])];
+    }
+
+    if (tab === 'echeancier') {
+      const today = NF.today(), dayDiff = iso => Math.round((Date.parse(iso) - Date.parse(today)) / 864e5);
+      const BUCKETS = [['late', 'En retard'], ['w1', "Cette semaine (0 à 7 jours)"], ['w2', 'Dans 8 à 14 jours'], ['d30', 'Dans 15 à 30 jours'], ['d60', 'Dans 31 à 60 jours'], ['later', 'Dans plus de 60 jours'], ['none', "Sans date d'échéance"]];
+      const bucket = d => { if (!d.dueDate) return 'none'; const n = dayDiff(d.dueDate); return n < 0 ? 'late' : n <= 7 ? 'w1' : n <= 14 ? 'w2' : n <= 30 ? 'd30' : n <= 60 ? 'd60' : 'later'; };
+      const open = docs.filter(d => NF.SALES_TYPES.includes(d.type)).map(d => ({ d, t: NF.calc(d) })).filter(x => x.t.rest > 0).sort((a, b) => (a.d.dueDate || '9999').localeCompare(b.d.dueDate || '9999'));
+      const by = Object.fromEntries(BUCKETS.map(([k]) => [k, []])); open.forEach(x => by[bucket(x.d)].push(x));
+      const sum = list => list.reduce((a, x) => a + x.t.rest, 0);
+      const toPay = NF.data.list('expenses').filter(x => !x.paid && (x.currency || cur) === cur), payTotal = toPay.reduce((a, x) => a + NF.expenseTotals(x).ttc, 0);
+      const inTotal = sum(open), late = sum(by.late);
+      body = '<div class="card"><h2>À encaisser : ' + m(inTotal) + '</h2><p class="muted small" style="margin-top:0">Factures, acomptes et soldes non réglés, classés selon leur date d\'échéance (tous les exercices, document par document).</p>' +
+        '<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><div class="card" style="margin:0"><small class="muted">Dont en retard</small><br><strong style="font-size:20px;color:' + (late ? 'var(--bad)' : 'inherit') + '">' + m(late) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Dépenses à payer</small><br><strong style="font-size:20px">' + m(payTotal) + '</strong></div>' +
+        '<div class="card" style="margin:0"><small class="muted">Solde prévisionnel</small><br><strong style="font-size:20px;color:' + (inTotal - payTotal < 0 ? 'var(--bad)' : 'inherit') + '">' + m(inTotal - payTotal) + '</strong></div></div></div>' +
+        BUCKETS.filter(([k]) => by[k].length).map(([k, l]) => '<div class="card"><details' + (k === 'late' || k === 'w1' ? ' open' : '') + '><summary style="cursor:pointer"><strong>' + l + '</strong> — ' + by[k].length + ' facture' + (by[k].length > 1 ? 's' : '') + ' · <strong>' + m(sum(by[k])) + '</strong></summary>' +
+          '<div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Client</th><th>Échéance</th><th class="num">Reste dû</th></tr></thead><tbody>' + by[k].map(x => '<tr class="click" onclick="location.hash=\'#document-' + x.d.id + '\'"><td><a href="#document-' + x.d.id + '">' + esc(x.d.number) + '</a></td><td>' + esc(x.d.client?.name || '') + '</td><td>' + (x.d.dueDate ? NF.fdate(x.d.dueDate) : '—') + '</td><td class="num">' + m(x.t.rest) + '</td></tr>').join('') + '</tbody></table></div></details></div>').join('') +
+        (open.length ? '' : '<div class="card"><p class="muted">Aucune facture en attente de règlement.</p></div>');
+      csv = [['Tranche', 'Facture', 'Client', 'Échéance', 'Reste dû'], open.map(x => [BUCKETS.find(b => b[0] === bucket(x.d))[1], x.d.number, x.d.client?.name, x.d.dueDate ? NF.fdate(x.d.dueDate) : '', NF.csvNum(x.t.rest)])];
     }
 
     NF.render('<div class="page-head"><h1>Rapports</h1><div class="actions"><label class="sr" for="rep-year">Année</label><select id="rep-year" style="width:auto">' + years.map(y => '<option' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>' +
@@ -5547,6 +5599,7 @@ window.NF = window.NF || {};
       '<div class="row sm"><span>' + esc(NF.fdate(doc.issueDate)) + '</span><span>' + esc(doc.place || '') + '</span></div>' +
       (cl.name ? '<div class="sm">Client : ' + esc(cl.name) + (cl.phone || cl.mobile ? ' · ' + esc(cl.mobile || cl.phone) : '') + '</div>' : '') + sep +
       lines + sep +
+      (t.discount > 0 ? '<div class="row"><span>Sous-total</span><span>' + m(t.gross) + '</span></div><div class="row"><span>Remise ' + NF.pct(t.gd) + '</span><span>-' + m(t.discount) + '</span></div>' : '') +
       (doc.vatEnabled ? '<div class="row"><span>Total HT</span><span>' + m(t.ht) + '</span></div><div class="row"><span>TVA</span><span>' + m(t.tva) + '</span></div>' : '') +
       '<div class="row tot"><span>' + (doc.vatEnabled ? 'TOTAL TTC' : 'TOTAL') + '</span><span>' + m(t.ttc) + '</span></div>' +
       (pays ? sep + pays + '<div class="row"><b>Reste à payer</b><b>' + m(t.rest) + '</b></div>' : '') +
@@ -5676,6 +5729,14 @@ window.NF = window.NF || {};
       '<h2>Ajouter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
       '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
       '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>', []],
+    ['remise', 'Ventes', 'Remise globale, note interne et états', "Remise sur tout le document, mémo privé, menu d'état.",
+      '<h2>Remise globale</h2><p>Dans « Plus d\'options », saisissez <strong>Remise globale (%)</strong>. Elle s\'applique à tout le document, après les remises de ligne : le document affiche le sous-total, la remise puis le total, et la TVA de chaque taux est réduite dans la même proportion.</p>' +
+      '<h2>Note interne</h2><p>Un mémo pour vous et votre équipe (« client à relancer par téléphone »…). Elle apparaît sur la page du document dans l\'application, <strong>jamais</strong> sur le PDF, l\'impression ni les envois.</p>' +
+      '<h2>Menu d\'état</h2><p>Sur la page d\'une facture, la pastille d\'état propose Créé, Payé, Payé en partie, Envoyé et Annulé. « Payé » et « Payé en partie » ouvrent la fenêtre de paiement : l\'état suit toujours les paiements réellement enregistrés.</p>', []],
+    ['tva-rapport', 'Gestion', 'Rapport de TVA et échéancier', "TVA à reverser, et ce que vous allez encaisser.",
+      '<h2>Rapport de TVA</h2><p>Rapports → <strong>TVA</strong> : la TVA collectée sur vos factures (moins les avoirs) par mois et par taux, la TVA récupérable de vos dépenses, et la TVA à reverser (ou le crédit de TVA) pour l\'exercice choisi. Pour que les dépenses comptent, indiquez le taux de TVA récupérable dans chaque dépense.</p>' +
+      '<div class="d-tip"><strong>À savoir</strong> Le rapport compte la TVA à la date de chaque document. Il est indicatif : confirmez la méthode et les taux avec votre administration fiscale ou votre comptable.</div>' +
+      '<h2>Échéancier</h2><p>Rapports → <strong>Échéancier</strong> : les factures non réglées classées par date d\'échéance (en retard, cette semaine, 8 à 14 jours, jusqu\'à plus de 60 jours), les dépenses à payer et le solde prévisionnel. Chaque facture est un lien vers son document.</p>', []],
     ['sauvegarde', 'Compte', 'Sauvegarde et données', 'Exporter, restaurer et comprendre où sont stockées vos données.',
       '<p><strong>Mon compte → Sauvegarde</strong> permet de télécharger une copie complète de vos données (fichier JSON) et de la restaurer ailleurs.</p>' +
       ul(['Selon la version, les données sont enregistrées <strong>dans votre navigateur</strong>, sur un serveur ou dans un espace privé : le pied de page l\'indique.', 'Quand les données sont dans le navigateur, effacer les données du site les supprime : faites une sauvegarde régulière.', 'La démonstration se supprime séparément (« Supprimer la démonstration »).']), [["sauvegarde", "Sauvegarde : télécharger ou restaurer une copie de vos données."]]],
@@ -5798,7 +5859,7 @@ window.NF = window.NF || {};
     [/^nouveau-contact$/, () => NF.views.contactEdit(null)],
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
-    [/^rapports(?:-(ventes|clients|produits|impayes|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
+    [/^rapports(?:-(ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
     [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],

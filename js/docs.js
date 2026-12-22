@@ -46,10 +46,14 @@
       ht += c.ht; tva += c.tva;
       if (vatOn && c.vat) { byRate[c.vat] = byRate[c.vat] || { base: 0, tva: 0 }; byRate[c.vat].base += c.ht; byRate[c.vat].tva += c.tva; }
     });
+    // Remise globale (en %) appliquée à tout le document : le HT et la TVA de chaque taux sont réduits dans la même proportion
+    const gd = Math.min(100, Math.max(0, NF.toNum(doc.globalDiscount))), gross = NF.round(ht, dec);
+    if (gd > 0) { const f = 1 - gd / 100; ht *= f; tva *= f; Object.values(byRate).forEach(r => { r.base *= f; r.tva *= f; }); }
     ht = NF.round(ht, dec); tva = NF.round(tva, dec);
+    const discount = gd > 0 ? NF.round(gross - ht, dec) : 0;
     const ttc = NF.round(ht + tva, dec);
     const paid = NF.round((doc.payments || []).reduce((s, p) => s + NF.toNum(p.amount), 0), dec);
-    return { ht, tva, ttc, byRate, paid, rest: NF.round(Math.max(0, ttc - paid), dec) };
+    return { ht, tva, ttc, byRate, paid, gross, discount, gd, rest: NF.round(Math.max(0, ttc - paid), dec) };
   };
 
   // État affiché : { key, label, cls }
@@ -190,7 +194,7 @@
       paymentMethod: src.paymentMethod, sourceId: src.id,
       seller: NF.clone(src.seller || base.seller), subject: src.subject || '', salesperson: src.salesperson || '', template: src.template || '', showDiscount: !!src.showDiscount,
       hideSignature: !!src.hideSignature, reverseCharge: !!src.reverseCharge, place: src.place || base.place,
-      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang,
+      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang, globalDiscount: src.globalDiscount || 0, internalNote: src.internalNote || '',
     };
     return d;
   };
@@ -356,6 +360,7 @@
     const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">' + L('Montants exprimés en ') + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
+      (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + ' ' + NF.pct(t.gd) + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
       (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
       (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +

@@ -109,6 +109,8 @@
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
+      '<div class="grid g2" style="margin-bottom:6px">' + NF.input('d-gd', 'Remise globale sur le document (%)', doc.globalDiscount || '', { attrs: 'inputmode="decimal" placeholder="0"' }) +
+        NF.textarea('d-internal', 'Note interne (jamais imprimée ni envoyée)', doc.internalNote || '', { rows: 2 }) + '</div>' +
       (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
         return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
           (deps.length ? NF.select('d-dept', 'Service émetteur', [['', '— Entreprise (par défaut) —'], ...deps.map(d => [d.id, d.name])], doc.departmentId || '', { attrs: 'title="Ses coordonnées remplacent celles de l\'entreprise sur ce document"' }) : '') +
@@ -178,6 +180,7 @@
       const t = NF.calc(doc);
       const rates = Object.keys(t.byRate).sort((a, b) => a - b);
       $('#totals').innerHTML = '' +
+        (t.discount > 0 ? '<tr><td>Sous-total</td><td>' + M(t.gross) + '</td></tr><tr><td>Remise ' + NF.pct(t.gd) + '</td><td>−' + M(t.discount) + '</td></tr>' : '') +
         (on ? '<tr><td>Total HT</td><td>' + M(t.ht) + '</td></tr>' : '') +
         (on ? (rates.length ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + '</td><td>' + M(t.byRate[r].tva) + '</td></tr>').join('') : '<tr><td>Total TVA</td><td>' + M(0) + '</td></tr>') : '') +
         '<tr class="grand"><td>' + (on ? 'Total TTC' : 'Total') + '</td><td>' + M(t.ttc) + '</td></tr>';
@@ -261,6 +264,7 @@
     /* ----- Saisie ----- */
     form.addEventListener('input', e => {
       const el = e.target;
+      if (el.id === 'd-gd') { doc.globalDiscount = Math.min(100, Math.max(0, NF.toNum(el.value))); refresh(); return; }
       const tr = el.closest('tr[data-line]');
       if (tr && el.dataset.f === 'unit' && el.tagName === 'SELECT' && el.value === '__custom') {
         const l = doc.items.find(x => x.id === tr.dataset.line);
@@ -330,7 +334,7 @@
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
       doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
-      doc.lang = v['d-lang'] || 'fr'; if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
+      doc.lang = v['d-lang'] || 'fr'; doc.globalDiscount = Math.min(100, Math.max(0, NF.toNum(v['d-gd']))); doc.internalNote = String(v['d-internal'] || '').trim(); if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];
@@ -426,6 +430,7 @@
     const contact = doc.clientId ? NF.data.get('contacts', doc.clientId) : null;
 
     const sideHtml = '<aside class="stack-gap">' +
+      (doc.internalNote ? '<div class="card" style="background:#fbf6e9"><h2>Note interne</h2><p style="white-space:pre-wrap;margin:0">' + esc(doc.internalNote) + '</p><small class="muted">Visible seulement dans l\'application.</small></div>' : '') +
       '<div class="card summary"><h2>Résumé</h2><dl>' +
       '<dt>Total</dt><dd>' + m(t.ttc) + '</dd>' +
       (g === 'invoice' ? '<dt>' + (doc.type === 'avoir' ? 'Remboursé' : 'Payé') + '</dt><dd>' + m(t.paid) + '</dd><dt>Reste</dt><dd class="rest">' + m(t.rest) + '</dd>' : '') +
