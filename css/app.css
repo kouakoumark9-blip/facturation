@@ -1108,3 +1108,17 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .paper.t-prestige .p-title table{padding:8px 12px;border-collapse:separate;border-spacing:0 1px}
 .paper.t-prestige .p-title td{padding:1px 6px}
 .paper.t-prestige .p-words{border-radius:0}
+
+/* Éditeur : alignement des colonnes et bloc de totaux */
+.lines th.num{text-align:right;padding-right:15px}
+.lines th{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.lines tbody tr:not(.dline):hover td{background:#fafbf9}
+.totals{width:min(100%,400px);margin-left:auto;margin-top:16px;background:#fafbf9;border:1px solid var(--line);border-radius:10px;padding:6px 16px}
+.totals td{padding:9px 4px}
+.totals td:first-child{color:var(--muted)}
+.totals tr:last-child td{border-bottom:0}
+.totals tr.grand td:first-child{color:var(--ink)}
+.words{margin-top:14px;padding:12px 16px;border-left:4px solid var(--pri);background:#f4f8f9;border-radius:0 8px 8px 0;font-size:14px}
+.words span{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.totals{border-collapse:separate;border-spacing:0;padding:0;overflow:hidden}
+.totals td:first-child{padding-left:16px}.totals td:last-child{padding-right:16px}
