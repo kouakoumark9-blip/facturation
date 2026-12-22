@@ -28,7 +28,8 @@
       '<div class="row sm"><span>' + esc(NF.fdate(doc.issueDate)) + '</span><span>' + esc(doc.place || '') + '</span></div>' +
       (cl.name ? '<div class="sm">Client : ' + esc(cl.name) + (cl.phone || cl.mobile ? ' · ' + esc(cl.mobile || cl.phone) : '') + '</div>' : '') + sep +
       lines + sep +
-      '<div class="row tot"><span>TOTAL</span><span>' + m(t.ttc) + '</span></div>' +
+      (doc.vatEnabled ? '<div class="row"><span>Total HT</span><span>' + m(t.ht) + '</span></div><div class="row"><span>TVA</span><span>' + m(t.tva) + '</span></div>' : '') +
+      '<div class="row tot"><span>' + (doc.vatEnabled ? 'TOTAL TTC' : 'TOTAL') + '</span><span>' + m(t.ttc) + '</span></div>' +
       (pays ? sep + pays + '<div class="row"><b>Reste à payer</b><b>' + m(t.rest) + '</b></div>' : '') +
       (t.paid >= t.ttc && t.ttc > 0 ? '<div class="stamp">PAYÉ</div>' : '') + sep +
       '<div class="c sm">' + esc((doc.notes || s.notes || 'Merci pour votre confiance.').split('\n')[0]) + '</div>' +

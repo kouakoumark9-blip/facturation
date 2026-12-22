@@ -32,12 +32,12 @@
   NF.lineCalc = (l, vatOn = true) => {
     const qty = NF.toNum(l.qty), price = NF.toNum(l.price), disc = Math.min(100, Math.max(0, NF.toNum(l.discount)));
     const ht = qty * price * (1 - disc / 100);
-    const vat = 0;
+    const vat = vatOn && !l.vatOff ? NF.toNum(l.vat === '' || l.vat == null ? NF.market().vat : l.vat) : 0;
     return { ht, vat, tva: ht * vat / 100, ttc: ht * (1 + vat / 100) };
   };
   NF.calc = function (doc) {
     const dec = NF.cur(doc.currency).dec;
-    const vatOn = false;
+    const vatOn = !!doc.vatEnabled;
     let ht = 0, tva = 0;
     const byRate = {};
     (doc.items || []).forEach(l => {
@@ -156,7 +156,7 @@
       id: NF.uid(), type, number: '', issueDate, saleDate: issueDate, saleLabel: 'Date de vente', place: s.company.city || '',
       dueDate: g === 'quote' ? NF.addDays(issueDate, s.quoteDays || 30) : g === 'invoice' && type !== 'avoir' ? NF.addDays(issueDate, s.paymentDays ?? 30) : '',
       seller: NF.sellerFromSettings(), subject: '', salesperson: '', test: false, template: '', showDiscount: false, hideSignature: false,
-      currency: s.currency || 'XOF', vatEnabled: false,
+      currency: s.currency || 'XOF', vatEnabled: !!s.vatEnabled,
       clientId: '', client: { name: '', nature: 'pro', contactName: '', address: '', postal: '', city: '', country: s.company.country || '', ncc: '', rccm: '', email: '', phone: '' },
       items: [NF.newLine()], payments: [], status: g === 'quote' ? 'pending' : 'issued',
       notes: s.notes || '', terms: s.terms || '', sourceId: '', paymentMethod: g === 'invoice' || type === 'proforma' ? (s.defaultMethod || '') : '',
@@ -171,7 +171,7 @@
     const base = NF.market().vat, list = [0, 2.1, 5, 7.7, 8.5, 9, 10, 14, 15, 18, 19, 20];
     return [base, ...list.filter(r => r !== base)];
   };
-  NF.newLine = () => ({ id: NF.uid(), productId: '', name: '', desc: '', qty: 1, unit: '', price: 0, discount: 0, vat: 0 });
+  NF.newLine = () => ({ id: NF.uid(), productId: '', name: '', desc: '', qty: 1, unit: '', price: 0, discount: 0, vat: NF.state?.settings?.vatEnabled ? NF.state.settings.vatDefault ?? NF.market().vat : 0 });
 
   // Créer un document à partir d'un autre (conversion, avoir, duplication)
   NF.derive = function (src, type) {
@@ -265,7 +265,7 @@
     const co = { ...s.company, ...(doc.seller || {}) };
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
-    const vatOn = false;
+    const vatOn = !!doc.vatEnabled;
     const showPrices = !(doc.type === 'livraison' && doc.hidePrices);
     const st = NF.docStatus(doc);
     const src = doc.sourceId ? NF.data.get('documents', doc.sourceId) : null;
@@ -315,6 +315,7 @@
     const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">Montants exprimés en ' + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
+      (vatOn ? '<tr><td>Total HT</td><td>' + m(t.ht) + '</td></tr>' : '') +
       (vatOn ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + (rates.length > 1 ? ' sur ' + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>TVA</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + (doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
       (doc.type === 'recu' ? '<tr class="rest"><td>Montant payé</td><td>' + m(t.ttc) + '</td></tr>' : '') +

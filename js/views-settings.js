@@ -28,6 +28,8 @@
         NF.select('s-lang', 'Langue', [['fr', 'Français']], 'fr') +
         NF.select('s-market', "Pays d'activité", NF.marketList(), NF.marketCode()) +
         NF.select('s-timezone', 'Fuseau horaire', zonesWith(s.timezone || NF.market().tz), s.timezone || NF.market().tz) +
+        NF.select('s-vatDefault', 'Taux de TVA par défaut', NF.vatOptions(NF.marketCode()).filter(o => o[0] !== 'custom'), String(s.vatDefault ?? NF.market().vat)) +
+        '<label class="check" style="align-self:end"><input type="checkbox" id="s-vatEnabled"' + (s.vatEnabled ? ' checked' : '') + '> Appliquer la TVA aux nouveaux documents</label>' +
         NF.select('s-currency', 'Devise', Object.keys(NF.CURRENCIES).map(k => [k, k + ' — ' + NF.CURRENCIES[k].label]), s.currency) +
         NF.select('s-fiscalStart', "Début de l'exercice comptable", MONTH_NAMES.map((m, i) => [i + 1, m.charAt(0).toUpperCase() + m.slice(1)]), s.fiscalStart || 1) +
         '</div><dl class="kv" style="margin-top:16px"><dt>Compte créé le</dt><dd>' + NF.fdatetime(acc.createdAt) + '</dd><dt>Stockage</dt><dd>' +
@@ -175,6 +177,7 @@
       $('#s-market').addEventListener('change', e => {
         const code = e.target.value, m = NF.market(code);
         $('#s-currency').value = m.cur;
+        const vs = $('#s-vatDefault'); vs.innerHTML = NF.vatOptions(code).filter(o => o[0] !== 'custom').map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join(''); vs.value = String(m.vat); $('#s-vatEnabled').checked = m.vat > 0;
         const tz = $('#s-timezone'); if (![...tz.options].some(o => o.value === m.tz)) tz.add(new Option(m.tz, m.tz)); tz.value = m.tz;
         const hint = $('#mk-hint'); if (hint) hint.textContent = m.name + ' : devise ' + m.cur + ', identifiant fiscal ' + m.tax + '.';
       });
@@ -202,7 +205,7 @@
           if (!s.company.country || s.company.country === oldM.name) s.company.country = newM.name;
           if (!s.company.city || s.company.city === oldM.city) s.company.city = newM.city;
         }
-        Object.assign(s, { market: v['s-market'], timezone: v['s-timezone'], currency: v['s-currency'], fiscalStart: +v['s-fiscalStart'] || 1, vatEnabled: false, vatDefault: 0,
+        Object.assign(s, { market: v['s-market'], timezone: v['s-timezone'], currency: v['s-currency'], fiscalStart: +v['s-fiscalStart'] || 1, vatEnabled: !!$('#s-vatEnabled').checked, vatDefault: NF.toNum(v['s-vatDefault']),
           modules: { ...s.modules, ...Object.fromEntries(['devis', 'avoir', 'proforma', 'commande', 'acompte', 'livraison', 'recu', 'solde', 'intervention', 'expenses', 'payments'].map(k => [k, !!v['m-' + k]])) } });
         await NF.data.saveSettings(s);
         NF.toast('Compte mis à jour.', 'ok'); NF.route();
@@ -399,7 +402,7 @@
   };
   NF.loadDemo = async function () {
     NF.toast('Chargement de la démonstration…');
-    const S = NF.state.settings, vat = 0;
+    const S = NF.state.settings, vat = S.vatEnabled ? S.vatDefault || 0 : 0;
     const mk = (o) => ({ id: NF.uid(), demo: true, ...o });
     // Les montants de la démonstration sont écrits en FCFA : on les convertit grossièrement dans la devise du compte
     const RATE = { XOF: 1, XAF: 1, GNF: 14.5, CDF: 4.9, MGA: 7.6, MRU: 0.065, MAD: 0.0165, DZD: 0.23, TND: 0.0052 }[S.currency] ?? 1;
@@ -477,7 +480,7 @@
     let sd = 7; const rnd = n => { sd = (sd * 9301 + 49297) % 233280; return Math.floor(sd / 233280 * n); };
     for (let i = 0; i < 30; i++) {
       const c = more[i % more.length], issueDate = ago(340 - i * 11), items = [], used = new Set();
-      for (let n = 1 + rnd(4); items.length < n;) { const k = rnd(mprod.length); if (used.has(k)) continue; used.add(k); const p = mprod[k]; items.push({ id: NF.uid(), productId: p.id, name: p.name, desc: '', qty: /pièce|point|heure|mois|jour/.test(p.unit) ? 1 + rnd(6) : 1, unit: p.unit, price: p.price, discount: rnd(4) === 0 ? [5, 10, 15][rnd(3)] : 0, vat: 0 }); }
+      for (let n = 1 + rnd(4); items.length < n;) { const k = rnd(mprod.length); if (used.has(k)) continue; used.add(k); const p = mprod[k]; items.push({ id: NF.uid(), productId: p.id, name: p.name, desc: '', qty: /pièce|point|heure|mois|jour/.test(p.unit) ? 1 + rnd(6) : 1, unit: p.unit, price: p.price, discount: rnd(4) === 0 ? [5, 10, 15][rnd(3)] : 0, vat: p.vat }); }
       const method = pay[rnd(pay.length)];
       const d = NF.newDoc('facture', { clientId: c.id, client: { name: c.name, contactName: '', address: c.address, city: c.city, country: c.country, ncc: c.ncc, rccm: '', email: c.email, phone: c.phone }, items, issueDate, saleDate: issueDate, paymentMethod: pm(method), demo: true });
       d.dueDate = NF.addDays(issueDate, 30); d.number = NF.nextNumber('facture', issueDate);

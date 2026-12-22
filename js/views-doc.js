@@ -25,7 +25,7 @@
     const T = NF.TYPES[doc.type], s = NF.state.settings;
     const g = T.group;
     const isInvoice = g === 'invoice';
-    const vatOn = () => false;
+    const vatOn = () => !!doc.vatEnabled;
     const showDisc = () => !!doc.showDiscount || doc.items.some(l => !l.kind && NF.toNum(l.discount));
 
     const contacts = NF.data.list('contacts').filter(c => c.kind !== 'fournisseur').sort((a, b) => a.name.localeCompare(b.name));
@@ -106,6 +106,7 @@
       NF.select('d-template', "Format d'impression", [['', 'Format par défaut (' + tplDefault + ')'], ...NF.TEMPLATES.map(t => [t[0], t[1]])], doc.template || '') +
       '</div><details class="more" style="margin-top:14px"><summary>Plus d\'options</summary><div class="opts">' +
       (doc.type === 'livraison' ? '<label class="check"><input type="checkbox" id="d-hidePrices"' + (doc.hidePrices ? ' checked' : '') + '> Masquer les prix sur le bon de livraison</label>' : '') +
+      '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
       '<label class="check"><input type="checkbox" id="d-updateCo"> Mettre à jour la fiche de mon entreprise avec les informations du vendeur</label>' +
@@ -173,6 +174,7 @@
       const t = NF.calc(doc);
       const rates = Object.keys(t.byRate).sort((a, b) => a - b);
       $('#totals').innerHTML = '' +
+        (on ? '<tr><td>Total HT</td><td>' + M(t.ht) + '</td></tr>' : '') +
         (on ? (rates.length ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + '</td><td>' + M(t.byRate[r].tva) + '</td></tr>').join('') : '<tr><td>Total TVA</td><td>' + M(0) + '</td></tr>') : '') +
         '<tr class="grand"><td>' + (on ? 'Total TTC' : 'Total') + '</td><td>' + M(t.ttc) + '</td></tr>';
       $('#words').innerHTML = t.ttc ? '<span>Montant en lettres</span>' + esc(NF.TYPES[doc.type].words || 'Montant') + ' à la somme de : <b>' + esc(NF.amountInWords(t.ttc, doc.currency).replace(/^./, ch => ch.toLowerCase()) + (on ? ' TTC' : '')) + '</b>.' : '';
@@ -185,6 +187,11 @@
     $('#add-text').addEventListener('click', () => addItem({ id: NF.uid(), kind: 'text', text: '' }));
     $('#add-break').addEventListener('click', () => addItem({ id: NF.uid(), kind: 'break' }));
     $('#add-sub').addEventListener('click', () => addItem({ id: NF.uid(), kind: 'subtotal' }));
+    $('#d-vat').addEventListener('change', e => {
+      doc.vatEnabled = e.target.checked;
+      if (doc.vatEnabled) doc.items.forEach(l => { if (!l.kind && !l.vatOff && !NF.toNum(l.vat)) l.vat = NF.state.settings.vatDefault || NF.market().vat; });
+      drawLines();
+    });
     $('#toggle-disc').addEventListener('click', () => { doc.showDiscount = !showDisc(); drawLines(); });
     $('#lines').addEventListener('click', e => {
       const tr = e.target.closest('tr[data-line]'); if (!tr) return;
@@ -267,7 +274,7 @@
         if (el.dataset.f === 'name') {
           const p = products.find(p => p.name === el.value);
           if (p && l.productId !== p.id) {
-            Object.assign(l, { productId: p.id, price: p.price, vat: vatOn() ? p.vat : 0, unit: p.unit || '', ref: p.code || l.ref || '', desc: l.desc || p.description || '' });
+            Object.assign(l, { productId: p.id, price: p.price, vat: vatOn() ? (p.vat || NF.state.settings.vatDefault || 0) : 0, unit: p.unit || '', ref: p.code || l.ref || '', desc: l.desc || p.description || '' });
             drawLines(); return;
           } else if (!p) l.productId = '';
         }
@@ -318,7 +325,7 @@
       doc.saleDate = v['d-sale']; doc.saleLabel = v['d-saleLabel'];
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
-      doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = false; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
+      doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];

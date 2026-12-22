@@ -16,7 +16,7 @@
       address: '', postal: '', city: NF.market(market).city, country: NF.market(market).name, phone: '', email, website: '',
       ncc: '', rccm: '', taxRegime: '', taxOffice: '', bank: '', iban: '', mobileMoney: '', logo: '',
     },
-    currency: NF.market(market).cur, vatEnabled: false, vatDefault: 0, paymentDays: 30, quoteDays: 30,
+    currency: NF.market(market).cur, vatEnabled: NF.market(market).vat > 0, vatDefault: NF.market(market).vat, vatV2: true, paymentDays: 30, quoteDays: 30,
     numberFormat: '{P}-{AAAA}-{NUM}',
     prefixes: { facture: 'FA', devis: 'DE', proforma: 'PF', acompte: 'AC', avoir: 'AV', livraison: 'BL', recu: 'RE', commande: 'BC', solde: 'FS', intervention: 'BI' },
     docColor: '#0b6b8a', footer: '', terms: '', notes: 'Merci pour votre confiance.', showSignature: true,
@@ -273,12 +273,9 @@
       // Compléter les paramètres avec les valeurs par défaut récentes
       const def = NF.defaultSettings(account.email, account.name, data.settings?.market);
       data.settings = { ...def, ...data.settings, company: { ...def.company, ...(data.settings.company || {}) }, prefixes: { ...def.prefixes, ...(data.settings.prefixes || {}) }, modules: { ...def.modules, ...(data.settings.modules || {}) }, listColumns: { ...def.listColumns, ...(data.settings.listColumns || {}) }, dismissed: data.settings.dismissed || {} };
-      data.settings.vatEnabled = false; data.settings.vatDefault = 0;
       data.settings.modules = { ...data.settings.modules, commande: true, intervention: true, solde: true };
-      // Plus de TVA : les anciens documents, produits et dépenses sont ramenés à des montants sans taxe
-      Object.values(data.documents || {}).forEach(d => { d.vatEnabled = false; (d.items || []).forEach(l => { l.vat = 0; delete l.vatOff; }); if (d.totals) d.totals = NF.calc(d); });
-      Object.values(data.expenses || {}).forEach(x => { x.vat = 0; });
-      Object.values(data.products || {}).forEach(x => { x.vat = 0; });
+      // TVA selon le pays : les comptes créés avant cette version reprennent le taux de leur pays (les anciens documents restent sans TVA)
+      if (!data.settings.vatV2) { const mk = NF.market(data.settings.market); Object.assign(data.settings, { vatV2: true, vatEnabled: mk.vat > 0, vatDefault: mk.vat }); }
       NF.state = { account, ...data };
       NF.backend.session.set(account.id, remember);
     },
