@@ -1,4 +1,4 @@
-/* Nosfacture — routeur et démarrage */
+/* Générateur de facture — routeur et démarrage */
 {
   const NF = window.NF;
   const { $, $$, esc, icon } = NF;
@@ -145,7 +145,7 @@
     NF.root = document.getElementById('app');
     if (data?.draft) NF.hotDraft = data.draft;
     else if (data?.fields) NF.hotFields = data.fields;
-    showLoading('Ouverture de Nosfacture…');
+    showLoading('Ouverture de l\'application…');
     let backend = null;
     if (NF.IN_ARTIFACT) {
       NF.loadingNote('Connexion à votre espace sécurisé…');

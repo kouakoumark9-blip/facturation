@@ -1,4 +1,4 @@
-/* Service worker Nosfacture : réseau d'abord, copie locale en secours (usage hors ligne). */
+/* Service worker Générateur de facture : réseau d'abord, copie locale en secours (usage hors ligne). */
 const CACHE = 'nosfacture-v1';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {

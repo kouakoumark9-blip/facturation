@@ -1,4 +1,4 @@
-/* Nosfacture — tableau de bord, liste des revenus, recherche */
+/* Générateur de facture — tableau de bord, liste des revenus, recherche */
 {
   const NF = window.NF;
   const { $, $$, esc, icon } = NF;
@@ -194,7 +194,7 @@
       if (a.dataset.act === 'html-all') {
         if (!rows.length) return NF.toast('Aucun document à exporter.', 'bad');
         const part = rows.slice(0, 100);
-        NF.download('nosfacture-documents-' + NF.today() + '.html', NF.docsHtml(part, 'Documents Nosfacture'), 'text/html;charset=utf-8');
+        NF.download('nosfacture-documents-' + NF.today() + '.html', NF.docsHtml(part, 'Documents'), 'text/html;charset=utf-8');
         NF.toast(part.length + ' document(s) exporté(s)' + (rows.length > 100 ? ' (les 100 premiers)' : '') + '.', 'ok');
       }
       if (a.dataset.act === 'columns') columnsModal(scope);

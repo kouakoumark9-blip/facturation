@@ -1,13 +1,13 @@
-/* Nosfacture — inscription, nom du compte, connexion */
+/* Générateur de facture — inscription, nom du compte, connexion */
 {
   const NF = window.NF;
   const { $, esc, icon } = NF;
   NF.views = NF.views || {};
 
-  const logo = () => '<a class="auth-logo" href="#connexion" aria-label="Nosfacture">' + NF.logoMark(56) + '<span class="wm">' + NF.wordmark() + '</span></a>';
+  const logo = () => '<a class="auth-logo" href="#connexion" aria-label="Générateur de facture">' + NF.logoMark(56) + '<span class="wm">' + NF.wordmark() + '</span></a>';
   const storageNote = () => '<p class="storage-note">' + (
-    NF.backend.mode === 'server' ? 'Votre compte et vos données sont enregistrés sur le serveur qui héberge ce Nosfacture : vous les retrouvez depuis tous vos appareils.' :
-    NF.backend.mode === 'cloud' ? 'Votre compte Nosfacture est rangé dans votre espace privé Claude : vous seul y avez accès, depuis tous vos appareils.' :
+    NF.backend.mode === 'server' ? 'Votre compte et vos données sont enregistrés sur le serveur qui héberge ce serveur : vous les retrouvez depuis tous vos appareils.' :
+    NF.backend.mode === 'cloud' ? 'Votre compte est rangé dans votre espace privé Claude : vous seul y avez accès, depuis tous vos appareils.' :
       NF.backend.mode === 'memory' ? 'Attention : ce navigateur bloque le stockage local. Vos données seront perdues à la fermeture de la page.' :
         'Vos données sont enregistrées dans ce navigateur, sur cet appareil. Exportez une sauvegarde régulièrement depuis les paramètres.') + '</p>';
 
@@ -21,7 +21,7 @@
 
   NF.legalModal = function (which) {
     const server = NF.backend.mode === 'server';
-    const where = server ? 'sur le serveur qui héberge ce Nosfacture' : NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude, accessible uniquement depuis votre propre session' : 'dans le stockage local de votre navigateur, sur cet appareil';
+    const where = server ? 'sur le serveur qui héberge ce serveur' : NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude, accessible uniquement depuis votre propre session' : 'dans le stockage local de votre navigateur, sur cet appareil';
     const txt = which === 'privacy' ? [
       'Les informations que vous saisissez (entreprise, clients, produits, documents, dépenses) servent uniquement à faire fonctionner le logiciel.',
       'Elles sont enregistrées ' + where + '.',
@@ -29,7 +29,7 @@
       ...(server ? ["La personne qui administre le serveur héberge la base de données : elle peut techniquement y accéder. Choisissez un serveur de confiance."] : []),
       'Vous pouvez exporter toutes vos données ou supprimer votre compte à tout moment depuis Paramètres.',
     ] : [
-      'Nosfacture est un logiciel de facturation pour les entreprises, commerçants et indépendants.',
+      'Ce logiciel de facturation est destiné aux entreprises, commerçants et indépendants.',
       "Vous restez responsable de l'exactitude des documents émis et du respect de vos obligations légales et fiscales : mentions obligatoires, numérotation continue des factures, déclarations fiscales.",
       'Le logiciel est fourni en l\'état. Exportez régulièrement une sauvegarde de vos données.',
     ];
@@ -57,7 +57,7 @@
       NF.select('su-market', "Pays de l'entreprise", NF.marketList(), p.market || NF.DEFAULT_MARKET) +
       '<small class="hint" id="su-mk-hint" style="margin-top:-8px"></small>' +
       '<div class="field" id="ref-field"' + (p.referral ? '' : ' hidden') + '><label for="su-ref">Code de parrainage</label><input id="su-ref" value="' + esc(p.referral || '') + '" autocomplete="off"></div>' +
-      '<p class="legal">En utilisant ce logiciel, vous acceptez les <a href="#" data-legal="cgu">Conditions générales d\'utilisation</a> de Nosfacture, dont la <a href="#" data-legal="privacy">Politique de confidentialité</a>, et autorisez le traitement de vos données à caractère personnel.</p>' +
+      '<p class="legal">En utilisant ce logiciel, vous acceptez les <a href="#" data-legal="cgu">Conditions générales d\'utilisation</a> du Générateur de facture, dont la <a href="#" data-legal="privacy">Politique de confidentialité</a>, et autorisez le traitement de vos données à caractère personnel.</p>' +
       '<p class="err" id="su-err" role="alert"></p>' +
       '</div><div class="auth-foot"><button class="btn pri" type="submit">S\'INSCRIRE</button></div></form>' +
       '<p class="auth-links"><a href="#connexion">Se connecter</a> si vous avez déjà un compte · <button type="button" class="linklike" id="ref-toggle">J\'ai un code de parrainage</button></p>' +
@@ -65,7 +65,7 @@
       '<section class="auth-info"><h2>Inscription en ligne 100 % gratuite</h2>' +
       '<p>Créez votre compte en une minute et commencez à facturer : factures, devis, proformas, reçus et bons de livraison dans la devise de votre pays (Franc CFA, dirham, dinar, franc guinéen ou congolais…), avec le montant en lettres et le suivi des paiements en espèces, virement ou Mobile Money.</p>' +
       '<ul class="benefits"><li>Factures, devis et proformas en PDF</li><li>Montant en lettres et mentions légales (NCC, RCCM)</li><li>Mobile Money : Orange, MTN, Moov, Wave, Airtel, M-Pesa…</li><li>Envoi par WhatsApp ou e-mail</li><li>Suivi des impayés et relevés de compte</li><li>Plus de 18 modèles de facture</li></ul>' +
-      '<p><strong>Nosfacture : une facturation claire, rapide et sans engagement.</strong></p></section></div>');
+      '<p><strong>Une facturation claire, rapide et sans engagement.</strong></p></section></div>');
 
     const root = NF.root;
     eyeToggle(root); bindLegal(root);
@@ -113,7 +113,7 @@
       try {
         await NF.auth.signup({ ...p, name });
         NF.pendingSignup = null;
-        NF.toast('Bienvenue sur Nosfacture ! Votre compte « ' + name + ' » est prêt.', 'ok');
+        NF.toast('Bienvenue ! Votre compte « ' + name + ' » est prêt.', 'ok');
         location.hash = '#tableau-de-bord';
       } catch (ex) {
         console.error(ex);
@@ -130,7 +130,7 @@
     const known = accs.length === 1 ? accs[0].email : '';
     NF.renderBare('<div class="auth">' + logo() +
       '<form class="auth-card" id="f-login" novalidate><div class="auth-body">' +
-      '<h1>CONNEXION</h1><p class="lead">Accédez à votre compte Nosfacture</p>' +
+      '<h1>CONNEXION</h1><p class="lead">Accédez à votre compte</p>' +
       NF.input('li-email', 'Adresse e-mail', known, { type: 'email', req: true, ph: 'Adresse e-mail', attrs: 'autocomplete="username"' }) +
       '<div class="field"><label for="li-pass">Mot de passe <b>*</b></label><div class="pw"><input id="li-pass" type="password" placeholder="Mot de passe" autocomplete="current-password" required><button type="button" aria-label="Afficher le mot de passe">' + icon('eye') + '</button></div></div>' +
       '<label class="check"><input type="checkbox" id="li-remember" checked> Rester connecté sur cet appareil</label>' +
@@ -154,7 +154,7 @@
       if (NF.backend.mode === 'server') {
         NF.modal({
           title: 'Mot de passe oublié', size: 'sm',
-          body: "<p>Ce serveur n'envoie pas d'e-mail de réinitialisation.</p><p>Contactez la personne qui administre ce Nosfacture : elle peut vous attribuer un mot de passe temporaire. Connectez-vous ensuite avec celui-ci et choisissez le vôtre dans <strong>Paramètres › Votre compte</strong>.</p>",
+          body: "<p>Ce serveur n'envoie pas d'e-mail de réinitialisation.</p><p>Contactez la personne qui administre ce serveur : elle peut vous attribuer un mot de passe temporaire. Connectez-vous ensuite avec celui-ci et choisissez le vôtre dans <strong>Paramètres › Votre compte</strong>.</p>",
           foot: '<button class="btn pri" data-close>J\'ai compris</button>',
         });
       } else if (NF.backend.mode === 'cloud') {

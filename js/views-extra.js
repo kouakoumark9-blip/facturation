@@ -1,4 +1,4 @@
-/* Nosfacture — relevé de compte client, prise en main, aide */
+/* Générateur de facture — relevé de compte client, prise en main, aide */
 {
   const NF = window.NF;
   const { esc, icon } = NF;
@@ -83,7 +83,7 @@
   NF.views.onboarding = function () {
     const st = NF.onboardingSteps(), done = st.filter(x => x[2]).length, pct = Math.round(done / st.length * 100);
     NF.render('<div class="page-head"><h1>Prise en main</h1></div>' +
-      '<div class="card ob-top"><div><h2>' + (done === st.length ? 'Bravo, votre espace est prêt !' : 'Configurez Nosfacture en quelques minutes') + '</h2><p class="muted">' + done + ' étape' + (done > 1 ? 's' : '') + ' sur ' + st.length + ' terminée' + (done > 1 ? 's' : '') + '</p></div>' +
+      '<div class="card ob-top"><div><h2>' + (done === st.length ? 'Bravo, votre espace est prêt !' : 'Configurez votre application en quelques minutes') + '</h2><p class="muted">' + done + ' étape' + (done > 1 ? 's' : '') + ' sur ' + st.length + ' terminée' + (done > 1 ? 's' : '') + '</p></div>' +
       '<div class="ob-bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></div><strong class="ob-pct">' + pct + ' %</strong></div>' +
       '<ol class="ob-list">' + st.map(([t, d, ok, href, cta], i) => '<li class="' + (ok ? 'ok' : '') + '"><span class="ob-n">' + (ok ? icon('check') : i + 1) + '</span><div><h3>' + esc(t) + '</h3><p class="muted">' + esc(d) + '</p></div>' +
         (ok ? '<span class="badge">Fait</span>' : '<a class="btn' + (i === st.findIndex(x => !x[2]) ? ' pri' : '') + '" href="' + href + '">' + esc(cta) + '</a>') + '</li>').join('') + '</ol>', 'parametres');
@@ -99,7 +99,7 @@
     ['Comment changer le modèle ou la couleur de mes factures ?', "Mon compte → Modèles et impression : plus de 18 modèles avec aperçu, choix de la couleur et du logo."],
     ['Où trouver le relevé de compte d\'un client ?', "Ouvrez la fiche du client puis « Relevé de compte » : imprimable, téléchargeable en PDF et envoyable par WhatsApp pour relancer."],
     ['Mes données sont-elles sauvegardées ?', "Elles sont enregistrées dans votre espace. Faites aussi une copie régulière : Mon compte → Sauvegarde (export téléchargeable, et restauration)."],
-    ['Puis-je utiliser Nosfacture sans connexion Internet ?', 'La version fichier unique (Nosfacture.html) fonctionne hors ligne, les données restant dans votre navigateur. Pensez à les sauvegarder.'],
+    ['Puis-je utiliser l\'application sans connexion Internet ?', 'La version fichier unique (fichier HTML) fonctionne hors ligne, les données restant dans votre navigateur. Pensez à les sauvegarder.'],
   ];
   NF.views.help = function () {
     const c = NF.state.settings.company;

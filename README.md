@@ -1,4 +1,4 @@
-# Nosfacture
+# Générateur de facture
 
 Logiciel de facturation pour les entreprises, commerçants et indépendants d'**Afrique francophone** :
 factures, devis, proformas, reçus, bons de livraison, clients, produits, dépenses, paiements (espèces, virement,
@@ -16,7 +16,7 @@ L'application fonctionne de trois façons, sans rien changer au code :
 | **Local** | `index.html` ouvert directement, ou hébergement de fichiers statiques | navigateur de l'utilisateur (`localStorage`) |
 | **Claude** | ouverte comme artefact Claude | espace privé de l'utilisateur dans Claude |
 
-Au démarrage, l'application interroge `api/health` : si c'est bien le serveur Nosfacture qui répond, elle passe en mode serveur,
+Au démarrage, l'application interroge `api/health` : si c'est bien le serveur Générateur de facture qui répond, elle passe en mode serveur,
 sinon elle garde son stockage habituel.
 
 ## Démarrer le serveur
@@ -107,7 +107,7 @@ Pour de vrais utilisateurs, mettez le serveur **derrière HTTPS** (sans HTTPS, m
 - Pas de mode hors ligne en mode serveur : sans connexion, l'enregistrement échoue avec un message. Si un même enregistrement est modifié
   sur deux appareils, la dernière écriture l'emporte. Les autres appareils se mettent à jour toutes les 45 secondes environ.
 - Les **taux de TVA et libellés fiscaux sont indicatifs** : vérifiez-les auprès de l'administration fiscale de votre pays.
-- Certains pays imposent une **facturation électronique certifiée** (par exemple la facture normalisée en Côte d'Ivoire) : Nosfacture ne
+- Certains pays imposent une **facturation électronique certifiée** (par exemple la facture normalisée en Côte d'Ivoire) : Générateur de facture ne
   la gère pas. Vérifiez vos obligations avant d'émettre des factures officielles.
 - Interface en français uniquement.
 

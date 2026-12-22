@@ -1,4 +1,4 @@
-/* Nosfacture — contacts, produits, dépenses */
+/* Générateur de facture — contacts, produits, dépenses */
 {
   const NF = window.NF;
   const { $, esc, icon } = NF;

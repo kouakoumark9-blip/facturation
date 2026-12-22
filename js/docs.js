@@ -1,4 +1,4 @@
-/* Nosfacture — documents commerciaux : types, calculs, numérotation, rendu imprimable */
+/* Générateur de facture — documents commerciaux : types, calculs, numérotation, rendu imprimable */
 {
   const NF = window.NF;
   const { esc } = NF;

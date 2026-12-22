@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* Nosfacture — outils d'administration (à lancer sur la machine qui héberge le serveur)
+/* Générateur de facture — outils d'administration (à lancer sur la machine qui héberge le serveur)
  *
  *   node server/admin.js list                          comptes existants
  *   node server/admin.js create <e-mail> <nom> [--pays SN]   crée un compte (utile si les inscriptions sont fermées)

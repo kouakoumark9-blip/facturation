@@ -1,5 +1,5 @@
 'use strict';
-/* Nosfacture — serveur multi-utilisateurs.
+/* Générateur de facture — serveur multi-utilisateurs.
    Node 22.13+ uniquement : aucune dépendance à installer (http, crypto, sqlite sont fournis par Node).
    Il sert l'application (index.html, css/, js/, vendor/, img/) et l'API JSON sous /api. */
 const http = require('node:http');
@@ -319,5 +319,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 30000;
-server.listen(PORT, HOST, () => console.log('Nosfacture : http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  (données : ' + DATA_DIR + ')'));
+server.listen(PORT, HOST, () => console.log('Générateur de facture : http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  (données : ' + DATA_DIR + ')'));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { server.close(() => { try { db.close(); } catch (e) { } process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); });

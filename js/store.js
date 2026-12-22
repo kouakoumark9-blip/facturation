@@ -1,8 +1,8 @@
-/* Nosfacture — stockage des données et comptes
+/* Générateur de facture — stockage des données et comptes
  *
  * Deux moteurs, même interface :
  *  - LocalBackend : localStorage du navigateur (fichier ouvert en local, site déployé)
- *  - CloudBackend : base de données privée de l'utilisateur quand Nosfacture est
+ *  - CloudBackend : base de données privée de l'utilisateur quand Générateur de facture est
  *    ouvert comme artefact Claude (chemin data/users/<id>/…, invisible des autres).
  */
 {

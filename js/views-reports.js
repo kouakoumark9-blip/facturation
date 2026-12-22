@@ -1,4 +1,4 @@
-/* Nosfacture — rapports */
+/* Générateur de facture — rapports */
 {
   const NF = window.NF;
   const { $, esc, icon } = NF;
@@ -92,7 +92,7 @@
       expenses.forEach(x => { cats[x.category] = (cats[x.category] || 0) + NF.expenseTotals(x).ht; });
       const catRows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
       body = '<div class="card"><h2>' + (tot.res >= 0 ? 'Résultat ' + year + ' : +' + m(tot.res) : 'Résultat ' + year + ' : ' + m(tot.res)) + '</h2>' +
-        '<p class="muted small" style="margin-top:0">Revenus (factures et acomptes, moins les avoirs) comparés aux dépenses saisies dans Nosfacture.</p>' +
+        '<p class="muted small" style="margin-top:0">Revenus (factures et acomptes, moins les avoirs) comparés aux dépenses saisies dans l\'application.</p>' +
         bars(rows.map((r, i) => ({ a: r.rev, b: r.exp, m: NF.MONTHS[i], title: r.m + ' — revenus ' + m(r.rev) + ', dépenses ' + m(r.exp) })), { pair: true }) +
         '<p class="legend"><span><i style="background:var(--pri)"></i>Revenus</span><span><i style="background:var(--brown)"></i>Dépenses</span></p></div>' +
         '<div class="dash"><div class="card"><div class="scroll"><table class="tbl stack" id="rep-table"><thead><tr><th>Mois</th><th class="num">Revenus</th><th class="num">Dépenses</th><th class="num">Résultat</th></tr></thead><tbody>' +

@@ -1,4 +1,4 @@
-/* Nosfacture — composants d'interface communs */
+/* Générateur de facture — composants d'interface communs */
 {
   const NF = window.NF;
   const { $, $$, esc, icon } = NF;
@@ -96,7 +96,7 @@
     const caret = icon('down', 'car');
     const on = k => active === k ? ' on' : '';
     return '<header class="nav' + ' nav-bare' + '" id="nav">' +
-      '<a class="brand" href="#tableau-de-bord" aria-label="Nosfacture, tableau de bord">' + NF.logoNav(34) + '<span class="sr">Nosfacture</span></a>' +
+      '<a class="brand" href="#tableau-de-bord" aria-label="Générateur de facture, tableau de bord">' + NF.logoNav(34) + '<span class="sr">Générateur de facture</span></a>' +
       '<a class="nav-home" href="#tableau-de-bord" title="Retour à l\'accueil (tableau de bord)">' + icon('home') + '<span>Accueil</span></a>' +
       '<button class="nav-burger" id="nav-burger" aria-label="Ouvrir le menu" aria-expanded="false">' + icon('menu') + '</button>' +
       '<nav class="nav-main" aria-label="Navigation principale">' +
@@ -144,7 +144,7 @@
     window.addEventListener('hashchange', closeMega);
   };
 
-  NF.footer = () => '<footer class="footer"><span>© ' + new Date().getFullYear() + ' Nosfacture · ' + esc(NF.state.account.name) + '.' + esc(NF.APP_DOMAIN) + '</span><span>' +
+  NF.footer = () => '<footer class="footer"><span>© ' + new Date().getFullYear() + ' Générateur de facture · ' + esc(NF.state.account.name) + '.' + esc(NF.APP_DOMAIN) + '</span><span>' +
     (NF.backend.mode === 'server' ? 'Données enregistrées sur le serveur' : NF.backend.mode === 'cloud' ? 'Données enregistrées dans votre espace privé Claude' : NF.backend.mode === 'memory' ? 'Stockage indisponible : les données seront perdues à la fermeture' : 'Données enregistrées dans ce navigateur') + '</span></footer>';
 
   /* ---------- Champs de formulaire ---------- */

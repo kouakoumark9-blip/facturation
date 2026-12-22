@@ -1,4 +1,4 @@
-/* Nosfacture — création, modification et consultation d'un document */
+/* Générateur de facture — création, modification et consultation d'un document */
 {
   const NF = window.NF;
   const { $, $$, esc, icon } = NF;
@@ -464,7 +464,7 @@
         const r = doc.recur || {}, on = r.next && !r.stopped;
         NF.modal({
           title: 'Facture récurrente', size: 'sm',
-          body: '<p class="muted small">Une copie de cette facture sera créée automatiquement à chaque échéance, à l\'ouverture de Nosfacture. Les copies sont des factures normales, modifiables.</p>' +
+          body: '<p class="muted small">Une copie de cette facture sera créée automatiquement à chaque échéance, à l\'ouverture de l\'application. Les copies sont des factures normales, modifiables.</p>' +
             NF.select('rc-every', 'Fréquence', Object.entries(NF.RECUR).map(([k, v]) => [k, v[0]]), r.every || 'month') +
             NF.input('rc-next', 'Prochaine facture le', r.next || NF.recurNext(doc.issueDate, r.every || 'month'), { type: 'date' }) +
             NF.input('rc-end', 'Dernière facture au plus tard le (facultatif)', r.end || '', { type: 'date' }) + '<p class="err" id="rc-err"></p>',
@@ -597,7 +597,7 @@
         NF.input('sd-subject', "Objet de l'e-mail", subject) +
         NF.textarea('sd-text', 'Message', txt, { rows: 7 }) +
         '<label class="check"><input type="checkbox" id="sd-save" checked> Enregistrer ces coordonnées pour ce client</label>' +
-        '<p class="small muted" id="sd-note">' + (canMail ? "« Envoyer l'e-mail avec le PDF » envoie directement la facture en pièce jointe depuis Nosfacture ; les réponses du client arrivent sur votre adresse e-mail. " : '') + (canMail ? '' : canFiles ? 'Sur ce téléphone, « Partager le PDF » joint directement la facture (WhatsApp, e-mail…).' : "L'e-mail s'ouvre dans votre messagerie ; WhatsApp s'ouvre avec le message prêt. Téléchargez le PDF pour le joindre.") + '</p>' +
+        '<p class="small muted" id="sd-note">' + (canMail ? "« Envoyer l'e-mail avec le PDF » envoie directement la facture en pièce jointe depuis l\'application ; les réponses du client arrivent sur votre adresse e-mail. " : '') + (canMail ? '' : canFiles ? 'Sur ce téléphone, « Partager le PDF » joint directement la facture (WhatsApp, e-mail…).' : "L'e-mail s'ouvre dans votre messagerie ; WhatsApp s'ouvre avec le message prêt. Téléchargez le PDF pour le joindre.") + '</p>' +
         '<p class="err" id="sd-err" role="alert"></p>',
       foot: '<button class="btn" data-a="pdf">' + icon('download') + 'PDF</button>' +
         (canFiles ? '<button class="btn" data-a="share">' + icon('send') + 'Partager le PDF</button>' : '') +

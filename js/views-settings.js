@@ -1,4 +1,4 @@
-/* Nosfacture — paramètres du compte, sauvegarde, démonstration */
+/* Générateur de facture — paramètres du compte, sauvegarde, démonstration */
 {
   const NF = window.NF;
   const { $, $$, esc, icon } = NF;
@@ -132,13 +132,13 @@
       const n = c => NF.data.list(c).length;
       body = '<div class="card"><h2>Exporter toutes les données</h2><p>Un fichier JSON contenant l\'entreprise, ' + n('contacts') + ' contact(s), ' + n('products') + ' produit(s), ' + n('documents') + ' document(s) et ' + n('expenses') + ' dépense(s). Gardez-le en lieu sûr : il permet de tout restaurer.</p>' +
         '<div class="toolbar"><button class="btn pri" data-act="export">' + icon('download') + 'Télécharger la sauvegarde</button><button class="btn" data-act="copy-json">' + icon('copy') + 'Copier les données</button></div></div>' +
-        '<div class="card"><h2>Importer une sauvegarde</h2><p>Restaurez un fichier exporté depuis Nosfacture (sur cet appareil ou un autre).</p>' +
+        '<div class="card"><h2>Importer une sauvegarde</h2><p>Restaurez un fichier exporté depuis l\'application (sur cet appareil ou un autre).</p>' +
         '<div class="field" style="max-width:420px"><label for="imp-file">Fichier de sauvegarde (.json)</label><input id="imp-file" type="file" accept="application/json,.json"></div>' +
         '<div class="toolbar" style="margin-top:12px"><label class="check"><input type="radio" name="imp-mode" id="imp-merge" checked> Fusionner avec les données actuelles</label><label class="check"><input type="radio" name="imp-mode" id="imp-replace"> Tout remplacer</label></div>' +
         '<p class="err" id="imp-err"></p></div>' +
         '<div class="card"><h2>Exports pour Excel ou votre comptable</h2><div class="toolbar">' +
         '<a class="btn" href="#revenus">Documents (Revenus → Export)</a><a class="btn" href="#depenses">Dépenses</a><a class="btn" href="#contacts">Contacts</a></div></div>' +
-        '<div class="card"><h2>Données de démonstration</h2><p>Ajoute quelques clients, produits, factures, devis et dépenses d\'exemple, marqués « Démo », pour découvrir Nosfacture. Ils se suppriment en un clic sans toucher à vos données.</p>' +
+        '<div class="card"><h2>Données de démonstration</h2><p>Ajoute quelques clients, produits, factures, devis et dépenses d\'exemple, marqués « Démo », pour découvrir l\'application. Ils se suppriment en un clic sans toucher à vos données.</p>' +
         '<div class="toolbar"><button class="btn" data-act="demo"' + (NF.hasDemo() ? ' disabled' : '') + '>Charger la démonstration</button><button class="btn danger" data-act="demo-del"' + (NF.hasDemo() ? '' : ' disabled') + '>Supprimer la démonstration</button></div></div>';
     }
 
@@ -322,7 +322,7 @@
         let data;
         try { data = JSON.parse(await file.text()); } catch (ex) { ie.textContent = "Ce fichier n'est pas une sauvegarde valide (JSON illisible)."; return; }
         const clean = validateImport(data);
-        if (!clean) { ie.textContent = "Ce fichier n'est pas une sauvegarde Nosfacture."; return; }
+        if (!clean) { ie.textContent = "Ce fichier n'est pas une sauvegarde de l'application."; return; }
         const replace = $('#imp-replace').checked;
         const counts = NF.COLLECTIONS.map(c => clean[c].length + ' ' + ({ documents: 'document(s)', contacts: 'contact(s)', products: 'produit(s)', expenses: 'dépense(s)' }[c])).join(', ');
         const ok = await NF.confirm('Importer la sauvegarde', (replace ? 'Vos données actuelles seront remplacées par : ' : 'Seront ajoutés ou mis à jour : ') + counts + (clean.settings ? ', ainsi que les paramètres de l\'entreprise.' : '.'), { ok: 'Importer', danger: replace });

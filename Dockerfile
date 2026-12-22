@@ -1,4 +1,4 @@
-# Nosfacture — image du serveur (Node 22, aucune dépendance à installer)
+# Générateur de facture — image du serveur (Node 22, aucune dépendance à installer)
 FROM node:22-alpine
 WORKDIR /app
 COPY package.json index.html sw.js manifest.webmanifest ./

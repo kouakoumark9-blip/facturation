@@ -1,7 +1,7 @@
 {
   "name": "nosfacture",
   "version": "1.0.0",
-  "description": "Nosfacture — facturation pour les entreprises d'Afrique francophone (serveur multi-utilisateurs)",
+  "description": "Générateur de facture — facturation pour les entreprises d'Afrique francophone (serveur multi-utilisateurs)",
   "private": true,
   "license": "UNLICENSED",
   "engines": {

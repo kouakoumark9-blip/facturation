@@ -1,4 +1,4 @@
-/* Nosfacture — marchés africains : pays, devise, TVA, identifiants fiscaux, Mobile Money.
+/* Générateur de facture — marchés africains : pays, devise, TVA, identifiants fiscaux, Mobile Money.
    Les taux de TVA et les libellés sont indicatifs : chaque entreprise vérifie auprès de son administration fiscale. */
 {
   const NF = window.NF;

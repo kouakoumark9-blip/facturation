@@ -1,6 +1,6 @@
 {
-  "name": "Nosfacture",
-  "short_name": "Nosfacture",
+  "name": "Générateur de facture",
+  "short_name": "Générateur de facture",
   "description": "Facturation simple pour les PME africaines : factures, devis, reçus, paiements Mobile Money.",
   "lang": "fr",
   "start_url": "./index.html",

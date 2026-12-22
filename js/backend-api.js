@@ -1,4 +1,4 @@
-/* Nosfacture — moteur « serveur »
+/* Générateur de facture — moteur « serveur »
  *
  * Utilisé automatiquement quand l'application est servie par server/server.js :
  * les comptes et les données sont enregistrés dans la base du serveur (SQLite), la session

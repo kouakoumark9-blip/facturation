@@ -1,5 +1,5 @@
 'use strict';
-/* Test de l'envoi d'e-mails : faux serveur SMTP local + serveur Nosfacture temporaire. Lancer : npm test */
+/* Test de l'envoi d'e-mails : faux serveur SMTP local + serveur Générateur de facture temporaire. Lancer : npm test */
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
 let fails = 0;
