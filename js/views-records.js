@@ -210,14 +210,14 @@
       '<div class="card"><div class="toolbar"><input type="search" id="pr-q" placeholder="Rechercher un produit ou une référence" value="' + esc(st.q) + '" aria-label="Rechercher un produit"></div><div id="pr-out"></div></div>', 'produits');
     const sold = {};
     NF.data.list('documents').forEach(d => { if (!NF.SALES_TYPES.includes(d.type) || d.status === 'cancelled') return; d.items.forEach(l => { if (l.productId) sold[l.productId] = (sold[l.productId] || 0) + NF.toNum(l.qty); }); });
-    const stock = NF.stockMap();
+    const stock = NF.stockMap(), stockT = NF.stockTable(), whList = NF.warehouses();
     const low = NF.data.list('products').filter(p => p.track && stock[p.id] <= NF.toNum(p.stockMin));
     if (low.length) $('.page-head').insertAdjacentHTML('afterend', '<div class="banner warn"><h3>Stock bas</h3><p>' + low.slice(0, 6).map(p => esc(p.name) + ' (' + NF.num(stock[p.id]) + ')').join(', ') + (low.length > 6 ? '…' : '') + '</p></div>');
     const draw = () => {
       const rows = NF.data.list('products').filter(p => NF.match(st.q, p.name, p.code, p.description)).sort((a, b) => a.name.localeCompare(b.name));
       NF.exportProvider = { sel: '#pr-list', rows: () => rows.map(p => ({ Nom: p.name, Référence: p.code || '', Type: p.kind === 'service' ? 'Service' : 'Produit', Unité: p.unit || '', Prix: NF.money(p.price, cur) })) };
       $('#pr-out').innerHTML = rows.length ? '<div class="ct-wrap"><table class="tbl stack ct-tbl" id="pr-list"><thead><tr><th class="chk"><input type="checkbox" id="pr-all" aria-label="Tout sélectionner"></th><th>Nom</th><th>Référence</th><th>Type</th><th>Unité</th><th class="num">Prix</th><th class="num">Vendus</th><th class="num">Stock</th><th class="act"></th></tr></thead><tbody>' +
-        rows.map(p => '<tr class="click" data-id="' + p.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(p.name) + '"></td><td><strong>' + esc(p.name) + '</strong>' + (p.demo ? ' <span class="badge demo">Démo</span>' : '') + (p.description ? '<br><small class="muted">' + esc(p.description) + '</small>' : '') + '</td><td>' + esc(p.code || '') + '</td><td>' + (p.kind === 'service' ? 'Service' : 'Produit') + '</td><td>' + esc(p.unit || '') + '</td><td class="num">' + NF.money(p.price, cur) + '</td><td class="num">' + (sold[p.id] ? NF.num(sold[p.id]) : '') + '</td><td class="num">' + (p.track ? '<strong' + (stock[p.id] <= NF.toNum(p.stockMin) ? ' style="color:var(--bad)"' : '') + '>' + NF.num(stock[p.id]) + '</strong>' : '') + '</td><td class="act">' + NF.rowMenu([{ act: 'edit', label: 'Modifier' }, { act: 'del', label: 'Supprimer', cls: 'danger' }]) + '</td></tr>').join('') +
+        rows.map(p => '<tr class="click" data-id="' + p.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(p.name) + '"></td><td><strong>' + esc(p.name) + '</strong>' + (p.demo ? ' <span class="badge demo">Démo</span>' : '') + (p.description ? '<br><small class="muted">' + esc(p.description) + '</small>' : '') + '</td><td>' + esc(p.code || '') + '</td><td>' + (p.kind === 'service' ? 'Service' : 'Produit') + '</td><td>' + esc(p.unit || '') + '</td><td class="num">' + NF.money(p.price, cur) + '</td><td class="num">' + (sold[p.id] ? NF.num(sold[p.id]) : '') + '</td><td class="num">' + (p.track ? '<strong' + (stock[p.id] <= NF.toNum(p.stockMin) ? ' style="color:var(--bad)"' : '') + '>' + NF.num(stock[p.id]) + '</strong>' + (whList.length > 1 ? '<br><small class="muted">' + whList.map(w => esc(w.name) + ' ' + NF.num(stockT[p.id]?.[w.id] || 0)).join(' · ') + '</small>' : '') : '') + '</td><td class="act">' + NF.rowMenu([{ act: 'edit', label: 'Modifier' }, { act: 'del', label: 'Supprimer', cls: 'danger' }]) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td></td><td colspan="7">Nombre : ' + rows.length + '</td></tr></tfoot></table></div>' : '<div class="empty"><p>' + (NF.data.list('products').length ? 'Aucun produit ne correspond.' : 'Votre catalogue est vide. Ajoutez vos produits et services pour les insérer en un clic dans vos factures.') + '</p><button class="btn pri" data-act="new">Ajouter un produit</button></div>';
     };
     draw();
@@ -243,7 +243,7 @@
   NF.productForm = function (p) {
     const isNew = !p, s = NF.state.settings;
     p = p ? NF.clone(p) : { id: NF.uid(), name: '', code: '', kind: 'produit', unit: 'u', price: 0, vat: 0, description: '' };
-    const sym = NF.cur(s.currency).sym;
+    const sym = NF.cur(s.currency).sym, whs = NF.warehouses();
     NF.modal({
       title: isNew ? 'Nouveau produit ou service' : 'Modifier le produit',
       body: '<form id="pr-form" class="grid g2" novalidate>' +
@@ -254,20 +254,31 @@
         NF.textarea('q-desc', 'Description (reprise sur les factures)', p.description, { cls: 'span-all', rows: 2 }) +
         '<label class="check span-all"><input type="checkbox" id="q-track"' + (p.track ? ' checked' : '') + '> Suivre le stock de ce produit</label>' +
         '<div class="span-all grid g2" id="q-stock" ' + (p.track ? '' : 'hidden') + '>' + NF.input('q-min', "Seuil d'alerte", p.stockMin ?? 0, { attrs: 'inputmode="decimal"' }) +
-        (isNew || !p.track ? NF.input('q-init', 'Stock actuel', 0, { attrs: 'inputmode="decimal"' }) : NF.input('q-adj', 'Ajuster le stock (entrée +, sortie −)', '', { attrs: 'inputmode="decimal" placeholder="ex. 20 ou -3"' }) + NF.input('q-adjnote', "Motif de l'ajustement", '', { ph: 'Réception fournisseur, casse, inventaire…' }) + '<p class="hint span-all">En stock actuellement : <strong id="q-cur"></strong></p>') + '</div>' +
+        (isNew || !p.track ? NF.input('q-init', 'Stock actuel', 0, { attrs: 'inputmode="decimal"' }) : NF.input('q-adj', 'Ajuster le stock (entrée +, sortie −)', '', { attrs: 'inputmode="decimal" placeholder="ex. 20 ou -3"' }) + NF.input('q-adjnote', "Motif de l'ajustement", '', { ph: 'Réception fournisseur, casse, inventaire…' }) + '<p class="hint span-all">En stock actuellement : <strong id="q-cur"></strong></p>') +
+          (whs.length ? NF.select('q-wh', 'Entrepôt concerné', whs.map(w => [w.id, w.name]), whs[0].id, { cls: 'span-all' }) : '') +
+          (whs.length > 1 && !isNew && p.track ? NF.select('q-to', 'Transférer vers (facultatif)', [['', '— Pas de transfert —'], ...whs.map(w => [w.id, w.name])], '') + NF.input('q-trf', 'Quantité à transférer', '', { attrs: 'inputmode="decimal"', ph: 'depuis l\'entrepôt ci-dessus' }) : '') +
+          (whs.length && !isNew && p.track ? '<div class="span-all" id="q-bywh"></div>' : '') + '</div>' +
         '<p class="err span-all" id="q-err"></p></form>',
       foot: (!isNew ? '<button class="btn danger" id="q-del" style="margin-right:auto">' + icon('trash') + 'Supprimer</button>' : '') + '<button class="btn" data-close>Annuler</button><button class="btn pri" id="q-ok">' + icon('check') + 'Enregistrer</button>',
       onOpen: el => {
         el.querySelector('#q-track').addEventListener('change', e => { el.querySelector('#q-stock').hidden = !e.target.checked; });
         const cur0 = el.querySelector('#q-cur'); if (cur0) cur0.textContent = NF.num(NF.stockMap()[p.id] ?? 0);
+        const byw = el.querySelector('#q-bywh');
+        if (byw) { const t = NF.stockTable()[p.id] || {}; byw.innerHTML = '<table class="tbl"><thead><tr><th>Entrepôt</th><th class="num">En stock</th></tr></thead><tbody>' + whs.map(w => '<tr><td>' + esc(w.name) + '</td><td class="num">' + NF.num(t[w.id] || 0) + '</td></tr>').join('') + '</tbody></table>'; }
 
         const save = async () => {
           const v = NF.formValues(el.querySelector('#pr-form'));
           if (!v['q-name'].trim()) { el.querySelector('#q-err').textContent = 'Le nom est obligatoire.'; return; }
           const track = !!v['q-track'];
           const adj = NF.toNum(v['q-adj']);
-          if (track && p.track && adj) (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: adj, note: v['q-adjnote'] || 'Ajustement' });
-          if (track && !p.track) p.moves = [{ id: NF.uid(), date: NF.today(), qty: NF.toNum(v['q-init']), note: 'Stock initial' }];
+          const wh = v['q-wh'] || '', trf = NF.toNum(v['q-trf']), to = v['q-to'] || '';
+          if (track && p.track && adj) (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: adj, note: v['q-adjnote'] || 'Ajustement', wh });
+          if (track && p.track && to && trf > 0) {
+            if (to === wh) { el.querySelector('#q-err').textContent = "Choisissez un entrepôt de destination différent de l'entrepôt concerné."; return; }
+            const nm = id => whs.find(w => w.id === id)?.name || '';
+            (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: -trf, note: 'Transfert vers ' + nm(to), wh }, { id: NF.uid(), date: NF.today(), qty: trf, note: 'Transfert depuis ' + nm(wh), wh: to });
+          }
+          if (track && !p.track) p.moves = [{ id: NF.uid(), date: NF.today(), qty: NF.toNum(v['q-init']), note: 'Stock initial', wh }];
           Object.assign(p, { track, stockMin: NF.toNum(v['q-min']), name: v['q-name'].trim(), kind: v['q-kind'], code: v['q-code'], price: NF.toNum(v['q-price']), vat: 0, unit: v['q-unit'], description: v['q-desc'] });
           await NF.data.put('products', p);
           NF.closeModal(); NF.toast('Produit enregistré.', 'ok'); NF.route();

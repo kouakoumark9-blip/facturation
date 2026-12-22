@@ -155,6 +155,71 @@ async function run() {
   r = await anon.req('GET', '/api/available?email=b@exemple.ci');
   ok(r.json.emailTaken === false, 'e-mail de B de nouveau libre');
 
+  // --- Équipe : propriétaire, administrateur, éditeur, lecteur
+  const O = new Client(), AD = new Client(), ED = new Client(), VW = new Client(), ED2 = new Client();
+  r = await O.req('POST', '/api/signup', { email: 'patron@exemple.ci', password: 'motdepasse1', name: 'equipe-co' });
+  ok(r.status === 200 && r.json.account.role === 'owner', 'propriétaire : rôle owner');
+  r = await O.req('POST', '/api/members', { name: 'Awa', email: 'awa@exemple.ci', password: 'motdepasse1', role: 'admin' });
+  ok(r.status === 200 && r.json.member.role === 'admin', 'le propriétaire crée un administrateur');
+  const admId = r.json.member.id;
+  r = await O.req('POST', '/api/members', { name: 'Eric', email: 'eric@exemple.ci', password: 'motdepasse1', role: 'editor' });
+  ok(r.status === 200, 'le propriétaire crée un éditeur'); const edId = r.json.member.id;
+  r = await O.req('POST', '/api/members', { name: 'Luc', email: 'luc@exemple.ci', password: 'motdepasse1', role: 'viewer' });
+  ok(r.status === 200, 'le propriétaire crée un lecteur'); const vwId = r.json.member.id;
+  r = await O.req('POST', '/api/members', { name: 'Doublon', email: 'luc@exemple.ci', password: 'motdepasse1', role: 'viewer' });
+  ok(r.status === 409, "e-mail d'un collaborateur déjà pris → " + r.status);
+  r = await anon.req('POST', '/api/signup', { email: 'luc@exemple.ci', password: 'motdepasse1', name: 'luc-co' });
+  ok(r.status === 409, "inscription refusée avec l'e-mail d'un collaborateur → " + r.status);
+  r = await O.req('POST', '/api/members', { name: 'X', email: 'x@exemple.ci', password: 'court', role: 'viewer' });
+  ok(r.status === 400, 'mot de passe trop court refusé');
+  r = await O.req('POST', '/api/members', { name: 'X', email: 'x@exemple.ci', password: 'motdepasse1', role: 'root' });
+  ok(r.status === 400, 'rôle inconnu refusé');
+  r = await AD.req('POST', '/api/login', { email: 'awa@exemple.ci', password: 'motdepasse1' });
+  ok(r.status === 200 && r.json.account.role === 'admin' && r.json.account.name === 'equipe-co', "l'administrateur se connecte sur le compte du propriétaire");
+  r = await ED.req('POST', '/api/login', { email: 'eric@exemple.ci', password: 'motdepasse1' });
+  ok(r.status === 200 && r.json.account.role === 'editor', "l'éditeur se connecte");
+  r = await VW.req('POST', '/api/login', { email: 'luc@exemple.ci', password: 'motdepasse1' });
+  ok(r.status === 200 && r.json.account.role === 'viewer', 'le lecteur se connecte');
+  r = await VW.req('GET', '/api/session'); ok(r.json.account.role === 'viewer' && r.json.account.memberName === 'Luc', 'la session indique le rôle et le nom');
+  // Écriture
+  r = await ED.req('PUT', '/api/c/documents/doc-equipe-1', doc('doc-equipe-1', 'FA-1')); ok(r.status === 200, "l'éditeur crée un document");
+  r = await VW.req('PUT', '/api/c/documents/doc-equipe-2', doc('doc-equipe-2', 'FA-2')); ok(r.status === 403, 'le lecteur ne peut pas écrire → ' + r.status);
+  r = await VW.req('DELETE', '/api/c/documents/doc-equipe-1'); ok(r.status === 403, 'le lecteur ne peut pas supprimer');
+  r = await VW.req('POST', '/api/c/documents/delete', { ids: ['doc-equipe-1'] }); ok(r.status === 403, 'le lecteur ne peut pas supprimer en groupe');
+  r = await VW.req('POST', '/api/c/documents', { items: [doc('doc-equipe-3', 'FA-3')] }); ok(r.status === 403, "le lecteur ne peut pas écrire en groupe");
+  r = await VW.req('GET', '/api/data'); ok(r.status === 200 && r.json.documents['doc-equipe-1'], 'le lecteur voit les documents du compte');
+  r = await VW.req('POST', '/api/send-email', { to: 'a@b.ci', subject: 's', text: 't' }); ok(r.status === 403, "le lecteur ne peut pas envoyer d'e-mail");
+  r = await ED.req('PUT', '/api/settings', { x: 1 }); ok(r.status === 403, "l'éditeur ne peut pas modifier les paramètres");
+  r = await AD.req('PUT', '/api/settings', { company: { name: 'Equipe Co' } }); ok(r.status === 200, "l'administrateur modifie les paramètres");
+  r = await ED.req('GET', '/api/members'); ok(r.status === 403, "l'éditeur ne voit pas l'équipe");
+  r = await ED.req('PATCH', '/api/account', { name: 'pirate' }); ok(r.status === 403, "l'éditeur ne modifie pas le compte");
+  r = await AD.req('PATCH', '/api/account', { name: 'pirate' }); ok(r.status === 403, "l'administrateur ne modifie pas le compte du propriétaire");
+  r = await AD.req('DELETE', '/api/account'); ok(r.status === 403, "l'administrateur ne supprime pas le compte");
+  // Gestion de l'équipe
+  r = await AD.req('GET', '/api/members'); ok(r.status === 200 && r.json.members.length === 3, "l'administrateur voit les 3 collaborateurs");
+  r = await AD.req('POST', '/api/members', { name: 'Autre', email: 'autre@exemple.ci', password: 'motdepasse1', role: 'admin' }); ok(r.status === 403, "l'administrateur ne nomme pas d'administrateur");
+  r = await AD.req('PATCH', '/api/members/' + admId, { role: 'viewer' }); ok(r.status === 403, "l'administrateur ne modifie pas un administrateur");
+  r = await AD.req('PATCH', '/api/members/' + vwId, { role: 'editor' }); ok(r.status === 200 && r.json.member.role === 'editor', "l'administrateur change un rôle");
+  r = await VW.req('PUT', '/api/c/documents/doc-equipe-2', doc('doc-equipe-2', 'FA-2')); ok(r.status === 200, 'le droit du rôle suit immédiatement le changement');
+  r = await AD.req('PATCH', '/api/members/' + vwId, { role: 'viewer' }); ok(r.status === 200, 'retour en lecteur');
+  r = await B.req('GET', '/api/members'); ok(r.status === 403 || r.status === 401, "un autre compte n'a pas accès à l'équipe");
+  const B2 = new Client(); await B2.req('POST', '/api/signup', { email: 'autre-patron@exemple.ci', password: 'motdepasse1', name: 'autre-co' });
+  r = await B2.req('PATCH', '/api/members/' + edId, { role: 'viewer' }); ok(r.status === 404, "un autre propriétaire ne touche pas à mes collaborateurs → " + r.status);
+  r = await B2.req('GET', '/api/data'); ok(!r.json.documents['doc-equipe-1'], "les données restent isolées entre comptes");
+  // Mot de passe réinitialisé : l'ancienne session est coupée
+  r = await O.req('PATCH', '/api/members/' + edId, { password: 'nouveaumdp99' }); ok(r.status === 200, 'le propriétaire réinitialise un mot de passe');
+  r = await ED.req('GET', '/api/data'); ok(r.status === 401, "l'ancienne session du collaborateur est fermée → " + r.status);
+  r = await ED2.req('POST', '/api/login', { email: 'eric@exemple.ci', password: 'motdepasse1' }); ok(r.status === 401, "l'ancien mot de passe ne marche plus");
+  r = await ED2.req('POST', '/api/login', { email: 'eric@exemple.ci', password: 'nouveaumdp99' }); ok(r.status === 200, 'le nouveau mot de passe marche');
+  // Un collaborateur change son propre mot de passe
+  r = await ED2.req('POST', '/api/password', { old: 'nouveaumdp99', password: 'encoreunautre1' }); ok(r.status === 200, 'un collaborateur change son mot de passe');
+  r = await anon.req('POST', '/api/login', { email: 'eric@exemple.ci', password: 'encoreunautre1' }); ok(r.status === 200, 'connexion avec le mot de passe modifié');
+  // Retrait
+  r = await O.req('DELETE', '/api/members/' + vwId); ok(r.status === 200, 'le propriétaire retire un collaborateur');
+  r = await VW.req('GET', '/api/data'); ok(r.status === 401, 'sa session est coupée immédiatement');
+  r = await new Client().req('POST', '/api/login', { email: 'luc@exemple.ci', password: 'motdepasse1' }); ok(r.status === 401, 'il ne peut plus se connecter');
+  r = await O.req('GET', '/api/members'); ok(r.json.members.length === 2, "il ne reste que 2 collaborateurs");
+
   console.log(fails ? '\n' + fails + ' ÉCHEC(S)' : '\nTOUT EST OK');
 }
 

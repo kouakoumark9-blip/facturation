@@ -3,7 +3,7 @@
   const NF = window.NF, esc = NF.esc;
 
   NF.ticketParts = function (doc, mm = 80) {
-    const s = NF.state.settings, co = { ...s.company, ...(doc.seller || {}) }, cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
+    const s = NF.state.settings, co = NF.docSeller(doc, s), cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
     const cur = doc.currency || s.currency, t = doc.totals || NF.calc(doc), dec = NF.cur(cur).dec;
     const m = n => NF.money(n, cur);
     const narrow = mm <= 58;

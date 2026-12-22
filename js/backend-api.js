@@ -104,6 +104,14 @@
       },
       close() { stopSync(); },
 
+      // Équipe : collaborateurs du compte (propriétaire et administrateurs)
+      members: {
+        async list() { return (await http('GET', 'api/members')).members || []; },
+        async add(m) { return (await http('POST', 'api/members', m)).member; },
+        async update(id, patch) { return (await http('PATCH', 'api/members/' + encodeURIComponent(id), patch)).member; },
+        async remove(id) { await http('DELETE', 'api/members/' + encodeURIComponent(id)); },
+      },
+
       // Comptes : tout passe par le serveur (mot de passe haché avec scrypt, jamais renvoyé)
       auth: {
         async available(q) {

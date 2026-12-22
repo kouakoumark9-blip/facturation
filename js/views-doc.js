@@ -109,6 +109,10 @@
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
+      (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
+        return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
+          (deps.length ? NF.select('d-dept', 'Service émetteur', [['', '— Entreprise (par défaut) —'], ...deps.map(d => [d.id, d.name])], doc.departmentId || '', { attrs: 'title="Ses coordonnées remplacent celles de l\'entreprise sur ce document"' }) : '') +
+          (whs.length && NF.ACCOUNTING_TYPES.includes(doc.type) ? NF.select('d-wh', 'Entrepôt (sortie de stock)', whs.map(w => [w.id, w.name]), doc.warehouseId && whs.some(w => w.id === doc.warehouseId) ? doc.warehouseId : whs[0].id) : '') + '</div>'; })() +
       '<label class="check"><input type="checkbox" id="d-updateCo"> Mettre à jour la fiche de mon entreprise avec les informations du vendeur</label>' +
       '</div></details></section>';
 
@@ -326,6 +330,7 @@
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
       doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
+      doc.lang = v['d-lang'] || 'fr'; if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];

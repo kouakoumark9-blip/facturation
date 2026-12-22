@@ -7,11 +7,30 @@
   const zonesWith = tz => { const z = NF.zones(); return tz && !z.some(x => x[0] === tz) ? [...z, [tz, tz]] : z; };
   const GROUPS = [
     ['compte', 'Votre compte'], ['entreprise', 'Entreprise et logo'], ['options', 'Options par défaut'], ['impression', "Paramètres d'impression"],
-    ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['sauvegarde', 'Sauvegarde et import'],
+    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
   ];
   const TITLES = Object.fromEntries(GROUPS);
 
+  // Éditeurs et lecteurs : pas de paramètres, seulement leur accès et leur mot de passe
+  const myAccess = () => {
+    const acc = NF.state.account, role = NF.role();
+    NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(acc.memberName || acc.email) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur le compte « ' + esc(acc.name) + ' »</p>' +
+      '<p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres du compte sont réservés au propriétaire et aux administrateurs.') + '</p></div>' +
+      '<form class="card" id="pw-form" style="max-width:640px" novalidate><h2>Changer mon mot de passe</h2><div class="grid g2">' + NF.input('pw-old', 'Mot de passe actuel', '', { type: 'password' }) + '<span></span>' + NF.input('pw-new', 'Nouveau mot de passe (8 caractères minimum)', '', { type: 'password' }) + NF.input('pw-new2', 'Confirmer le nouveau mot de passe', '', { type: 'password' }) +
+      '</div><p class="err" id="pw-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('check') + 'Enregistrer</button><button type="button" class="btn" id="pw-out">Se déconnecter</button></div></form>', 'parametres');
+    $('#pw-out').addEventListener('click', () => NF.auth.logout());
+    $('#pw-form').addEventListener('submit', async e => {
+      e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#pw-err').textContent = m; };
+      if (!(await NF.auth.check(acc, v['pw-old']).catch(() => false))) return er('Le mot de passe actuel est incorrect.');
+      if (v['pw-new'].length < 8) return er('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      if (v['pw-new'] !== v['pw-new2']) return er('Les deux mots de passe ne correspondent pas.');
+      try { await NF.auth.changePassword(v['pw-new'], v['pw-old']); } catch (ex) { return er(ex.message || 'Échec.'); }
+      NF.toast('Mot de passe modifié.', 'ok'); e.target.reset(); er('');
+    });
+  };
+
   NF.views.settings = function (tab) {
+    if (!NF.can('settings')) return myAccess();
     const s = NF.clone(NF.state.settings), co = s.company, acc = NF.state.account;
     let body = '';
     const chk = (id, label, on, hint = '', extra = '') => '<label class="check opt"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (extra ? ' ' + extra : '') + '><span>' + label + (hint ? '<small class="muted">' + hint + '</small>' : '') + '</span></label>';
@@ -22,9 +41,9 @@
       body = '<form id="set-form" novalidate>' +
         '<div class="card plan"><div><span class="muted small">Abonnement actuel</span><strong>Gratuit — toutes les fonctions sont incluses</strong></div><span class="badge ok">Actif</span></div>' +
         '<div class="card"><h2>Votre compte</h2><div class="grid g2">' +
-        '<div class="field"><label for="a-name">Nom du compte</label><input id="a-name" value="' + esc(acc.name) + '" maxlength="30" spellcheck="false"></div>' +
+        '<div class="field"><label for="a-name">Nom du compte</label><input id="a-name" value="' + esc(acc.name) + '" maxlength="30" spellcheck="false"' + (NF.can('owner') ? '' : ' readonly') + '></div>' +
         '<div class="field"><label for="a-url">Adresse du compte</label><div class="duo"><input id="a-url" readonly value="https://' + esc(acc.name) + '.' + esc(NF.APP_DOMAIN) + '"><button type="button" class="btn" id="a-change">Changer</button></div><small class="hint">Adresse indicative : elle sert d\'identifiant à votre compte.</small></div>' +
-        NF.input('a-email', 'Adresse e-mail du propriétaire', acc.email, { type: 'email', req: true }) +
+        NF.input('a-email', 'Adresse e-mail du propriétaire', acc.email, { type: 'email', req: true, attrs: NF.can('owner') ? '' : 'readonly' }) +
         NF.select('s-lang', 'Langue', [['fr', 'Français']], 'fr') +
         NF.select('s-market', "Pays d'activité", NF.marketList(), NF.marketCode()) +
         NF.select('s-timezone', 'Fuseau horaire', zonesWith(s.timezone || NF.market().tz), s.timezone || NF.market().tz) +
@@ -81,6 +100,7 @@
         NF.input('s-paymentDays', 'Délai de paiement des factures (jours)', s.paymentDays, { type: 'number', attrs: 'min="0" max="365"' }) +
         NF.input('s-quoteDays', 'Durée de validité des devis (jours)', s.quoteDays, { type: 'number', attrs: 'min="0" max="365"' }) +
         NF.select('s-defaultMethod', 'Mode de règlement par défaut', [['', '— Ne pas afficher —'], ...NF.methodOptions(s.defaultMethod)], s.defaultMethod || '') +
+        NF.select('s-docLang', 'Langue des documents', NF.DOC_LANGS, s.docLang || 'fr') +
         '</div></div><div class="card"><h2>Textes par défaut</h2><div class="grid g2">' +
         NF.textarea('s-notes', 'Informations spécifiques', s.notes, { ph: 'Ex. : Merci pour votre confiance.' }) +
         NF.textarea('s-terms', 'Mention spécifique', s.terms, { ph: 'Ex. : Paiement à 30 jours. Tout retard entraîne des pénalités.' }) +
@@ -144,6 +164,34 @@
         '<div class="toolbar"><button class="btn" data-act="demo"' + (NF.hasDemo() ? ' disabled' : '') + '>Charger la démonstration</button><button class="btn danger" data-act="demo-del"' + (NF.hasDemo() ? '' : ' disabled') + '>Supprimer la démonstration</button></div></div>';
     }
 
+    if (tab === 'organisation') {
+      const deps = s.departments || [], whs = s.warehouses || [];
+      const addr = d => [d.address, [d.postal, d.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      body = '<div class="card"><h2>Services émetteurs</h2><p class="muted small" style="margin-top:-6px">Une boutique, une agence ou un service qui émet ses propres documents (nom, adresse, téléphone et e-mail différents). Vous le choisissez dans « Plus d\'options » de chaque document ; les autres informations (identifiants fiscaux, banque, logo) restent celles de l\'entreprise.</p>' +
+        (deps.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>Adresse</th><th>Contact</th><th></th></tr></thead><tbody>' + deps.map(d => '<tr><td><strong>' + esc(d.name) + '</strong></td><td>' + esc(addr(d)) + '</td><td>' + esc([d.phone, d.email].filter(Boolean).join(' · ')) + '</td><td class="act"><button type="button" class="btn sm" data-act="dep-edit" data-id="' + d.id + '">Modifier</button> <button type="button" class="btn sm danger" data-act="dep-del" data-id="' + d.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun service : tous les documents portent les coordonnées de l\'entreprise.</p>') +
+        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="dep-new">' + icon('plus') + 'Ajouter un service</button></div></div>' +
+        '<div class="card"><h2>Entrepôts</h2><p class="muted small" style="margin-top:-6px">Plusieurs lieux de stockage. Chaque vente (facture, acompte, solde, avoir) sort du stock de l\'entrepôt choisi sur le document ; les entrées, ajustements et transferts se font dans la fiche du produit. Le premier entrepôt reçoit le stock déjà saisi.</p>' +
+        (whs.length ? '<table class="tbl"><thead><tr><th>Nom</th><th></th></tr></thead><tbody>' + whs.map((w, i) => '<tr><td><strong>' + esc(w.name) + '</strong>' + (i === 0 ? ' <span class="badge">Principal</span>' : '') + '</td><td class="act"><button type="button" class="btn sm" data-act="wh-edit" data-id="' + w.id + '">Renommer</button> <button type="button" class="btn sm danger" data-act="wh-del" data-id="' + w.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun entrepôt : le stock de chaque produit est global.</p>') +
+        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="wh-new">' + icon('plus') + 'Ajouter un entrepôt</button></div></div>';
+    }
+    if (tab === 'equipe') {
+      if (NF.backend.mode !== 'server') {
+        body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
+      } else {
+        const owner = NF.can('owner');
+        body = '<div class="card"><h2>Collaborateurs</h2><div id="team-list" class="muted">Chargement…</div></div>' +
+          '<form class="card" id="team-form" novalidate><h2>Ajouter un collaborateur</h2><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
+          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
+          NF.select('t-role', 'Rôle', [['viewer', 'Lecteur'], ['editor', 'Éditeur'], ...(owner ? [['admin', 'Administrateur']] : [])], 'editor') + '</div>' +
+          '<p class="err" id="team-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>' +
+          '<div class="card"><h2>Les rôles</h2><table class="tbl"><thead><tr><th>Rôle</th><th>Peut faire</th></tr></thead><tbody>' +
+          '<tr><td><strong>Propriétaire</strong></td><td>Tout, y compris le nom du compte, l\'adresse e-mail du compte et sa suppression.</td></tr>' +
+          '<tr><td><strong>Administrateur</strong></td><td>Tout sauf le compte lui-même : paramètres, équipe (éditeurs et lecteurs), données.</td></tr>' +
+          '<tr><td><strong>Éditeur</strong></td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits et dépenses. Pas de paramètres.</td></tr>' +
+          '<tr><td><strong>Lecteur</strong></td><td>Consulter uniquement : aucune modification, aucun envoi.</td></tr></tbody></table></div>';
+      }
+    }
+
     NF.render('<div class="set-layout"><aside class="set-nav" aria-label="Paramètres"><h2>Paramètres</h2><nav>' +
       GROUPS.map(([k, l]) => '<a href="#parametres-' + k + '" class="' + (k === tab ? 'on' : '') + '">' + esc(l) + '</a>').join('') + '</nav></aside>' +
       '<section class="set-main"><div class="page-head"><h1>' + esc(TITLES[tab]) + '</h1></div><div class="stack-gap">' + body + '</div></section></div>', 'parametres');
@@ -168,6 +216,107 @@
       if ('s-footer' in v) o.footer = v['s-footer'];
       return o;
     };
+
+    if (tab === 'organisation') {
+      const persist = async msg => { await NF.data.saveSettings(s); NF.toast(msg, 'ok'); NF.route(); };
+      const depModal = d => {
+        const isNew = !d; d = d ? { ...d } : { id: NF.uid(), name: '', address: '', postal: '', city: '', phone: '', email: '' };
+        NF.modal({ title: isNew ? 'Nouveau service émetteur' : 'Modifier le service',
+          body: '<form id="dep-form" class="grid g2" novalidate>' + NF.input('dp-name', 'Nom du service ou de la boutique', d.name, { req: true, cls: 'span-all' }) + NF.input('dp-address', 'Adresse', d.address, { cls: 'span-all' }) +
+            NF.input('dp-postal', 'Code postal', d.postal) + NF.input('dp-city', 'Ville', d.city) + NF.input('dp-phone', 'Téléphone', d.phone) + NF.input('dp-email', 'E-mail', d.email, { type: 'email' }) + '<p class="err span-all" id="dp-err"></p></form>',
+          foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="dp-ok">' + icon('check') + 'Enregistrer</button>',
+          onOpen: el => {
+            const ok = async () => {
+              const v = NF.formValues(el.querySelector('#dep-form'));
+              if (!v['dp-name'].trim()) { el.querySelector('#dp-err').textContent = 'Le nom est obligatoire.'; return; }
+              if (v['dp-email'] && !NF.validEmail(v['dp-email'])) { el.querySelector('#dp-err').textContent = "L'adresse e-mail n'est pas valide."; return; }
+              Object.assign(d, { name: v['dp-name'].trim(), address: v['dp-address'].trim(), postal: v['dp-postal'].trim(), city: v['dp-city'].trim(), phone: v['dp-phone'].trim(), email: v['dp-email'].trim() });
+              s.departments = isNew ? [...(s.departments || []), d] : s.departments.map(x => x.id === d.id ? d : x);
+              NF.closeModal(); await persist('Service enregistré.');
+            };
+            el.querySelector('#dp-ok').addEventListener('click', ok); el.querySelector('#dep-form').addEventListener('submit', e => { e.preventDefault(); ok(); });
+          } });
+      };
+      const whModal = w => {
+        const isNew = !w; w = w ? { ...w } : { id: NF.uid(), name: '' };
+        NF.modal({ title: isNew ? 'Nouvel entrepôt' : "Renommer l'entrepôt", body: '<form id="wh-form" novalidate>' + NF.input('wh-name', "Nom de l'entrepôt", w.name, { req: true, ph: 'Ex. : Dépôt Abidjan' }) + '<p class="err" id="wh-err"></p></form>',
+          foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="wh-ok">' + icon('check') + 'Enregistrer</button>',
+          onOpen: el => {
+            const ok = async () => {
+              const name = NF.formValues(el.querySelector('#wh-form'))['wh-name'].trim();
+              if (!name) { el.querySelector('#wh-err').textContent = 'Le nom est obligatoire.'; return; }
+              w.name = name; s.warehouses = isNew ? [...(s.warehouses || []), w] : s.warehouses.map(x => x.id === w.id ? w : x);
+              NF.closeModal(); await persist('Entrepôt enregistré.');
+            };
+            el.querySelector('#wh-ok').addEventListener('click', ok); el.querySelector('#wh-form').addEventListener('submit', e => { e.preventDefault(); ok(); });
+          } });
+      };
+      NF.root.addEventListener('click', async e => {
+        const a = e.target.closest('[data-act]'); if (!a) return;
+        const act = a.dataset.act, id = a.dataset.id;
+        if (act === 'dep-new') depModal();
+        else if (act === 'dep-edit') depModal((s.departments || []).find(x => x.id === id));
+        else if (act === 'dep-del') {
+          if (!(await NF.confirm('Supprimer le service', 'Les documents déjà créés avec ce service reprendront les coordonnées de l\'entreprise.', { ok: 'Supprimer', danger: true }))) return;
+          s.departments = s.departments.filter(x => x.id !== id); await persist('Service supprimé.');
+        } else if (act === 'wh-new') whModal();
+        else if (act === 'wh-edit') whModal((s.warehouses || []).find(x => x.id === id));
+        else if (act === 'wh-del') {
+          const rest = s.warehouses.filter(x => x.id !== id);
+          if (!(await NF.confirm("Supprimer l'entrepôt", rest.length ? 'Son stock est rattaché à « ' + rest[0].name + ' » (premier entrepôt restant).' : 'Plus aucun entrepôt : le stock de chaque produit redevient global (somme de tous les mouvements).', { ok: 'Supprimer', danger: true }))) return;
+          s.warehouses = rest; await persist('Entrepôt supprimé.');
+        }
+      });
+    }
+    if (tab === 'equipe' && NF.backend.mode === 'server') {
+      const box = $('#team-list'), owner = NF.can('owner');
+      let members = [];
+      const draw = () => {
+        box.innerHTML = members.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th></th></tr></thead><tbody>' + members.map(m => {
+          const locked = m.role === 'admin' && !owner;
+          return '<tr><td><strong>' + esc(m.name) + '</strong></td><td>' + esc(m.email) + '</td><td><select data-role="' + m.id + '" aria-label="Rôle de ' + esc(m.name) + '"' + (locked ? ' disabled' : '') + '>' +
+            ['viewer', 'editor', 'admin'].filter(r => r !== 'admin' || owner || m.role === 'admin').map(r => '<option value="' + r + '"' + (r === m.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select></td>' +
+            '<td class="act">' + (locked ? '' : '<button type="button" class="btn sm" data-pw="' + m.id + '">Mot de passe</button> <button type="button" class="btn sm danger" data-rm="' + m.id + '">Retirer</button>') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Aucun collaborateur pour l\'instant : vous êtes seul sur ce compte.</p>';
+      };
+      const load = async () => { try { members = await NF.backend.members.list(); draw(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger l\'équipe.'; } };
+      load();
+      $('#team-form').addEventListener('submit', async e => {
+        e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#team-err').textContent = m; };
+        if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
+        if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
+        if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
+        try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
+        er(''); e.target.reset(); NF.toast('Collaborateur ajouté.', 'ok'); load();
+      });
+      box.addEventListener('change', async e => {
+        const sel = e.target.closest('[data-role]'); if (!sel) return;
+        try { await NF.backend.members.update(sel.dataset.role, { role: sel.value }); NF.toast('Rôle modifié.', 'ok'); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
+        load();
+      });
+      box.addEventListener('click', async e => {
+        const pw = e.target.closest('[data-pw]'), rm = e.target.closest('[data-rm]');
+        if (rm) {
+          const m = members.find(x => x.id === rm.dataset.rm);
+          if (!(await NF.confirm('Retirer le collaborateur', m.name + ' ne pourra plus se connecter ; ses documents restent dans le compte.', { ok: 'Retirer', danger: true }))) return;
+          try { await NF.backend.members.remove(m.id); NF.toast('Collaborateur retiré.', 'ok'); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
+          load();
+        }
+        if (pw) {
+          const m = members.find(x => x.id === pw.dataset.pw);
+          NF.modal({ title: 'Nouveau mot de passe — ' + m.name, body: '<form id="pw2-form" novalidate>' + NF.input('pw2', 'Nouveau mot de passe (8 caractères minimum)', '', { attrs: 'autocomplete="off"' }) + '<p class="err" id="pw2-err"></p><small class="hint">Ses connexions en cours seront fermées.</small></form>',
+            foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="pw2-ok">' + icon('check') + 'Enregistrer</button>',
+            onOpen: el => {
+              const ok = async () => {
+                const v = el.querySelector('#pw2').value;
+                if (v.length < 8) { el.querySelector('#pw2-err').textContent = 'Au moins 8 caractères.'; return; }
+                try { await NF.backend.members.update(m.id, { password: v }); } catch (ex) { el.querySelector('#pw2-err').textContent = ex.message || 'Échec.'; return; }
+                NF.closeModal(); NF.toast('Mot de passe modifié.', 'ok');
+              };
+              el.querySelector('#pw2-ok').addEventListener('click', ok); el.querySelector('#pw2-form').addEventListener('submit', ev => { ev.preventDefault(); ok(); });
+            } });
+        }
+      });
+    }
 
     if (tab === 'compte') {
       const nm = $('#a-name');
@@ -197,7 +346,7 @@
           if (v['a-new'] !== v['a-new2']) return err('Les deux nouveaux mots de passe ne correspondent pas.');
         }
         try {
-          await NF.auth.updateAccount({ name, email });
+          if (NF.can('owner')) await NF.auth.updateAccount({ name, email });
           if (wantsPw) await NF.auth.changePassword(v['a-new'], v['a-old']);
         } catch (ex) { return err(ex.message || "L'enregistrement du compte a échoué."); }
         const oldM = NF.market(), newM = NF.market(v['s-market']);
@@ -244,7 +393,7 @@
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const v = NF.formValues(form);
-        Object.assign(s, { paymentDays: Math.max(0, parseInt(v['s-paymentDays'], 10) || 0), quoteDays: Math.max(0, parseInt(v['s-quoteDays'], 10) || 0), defaultMethod: v['s-defaultMethod'], notes: v['s-notes'], terms: v['s-terms'] });
+        Object.assign(s, { docLang: v['s-docLang'] || 'fr', paymentDays: Math.max(0, parseInt(v['s-paymentDays'], 10) || 0), quoteDays: Math.max(0, parseInt(v['s-quoteDays'], 10) || 0), defaultMethod: v['s-defaultMethod'], notes: v['s-notes'], terms: v['s-terms'] });
         await save(s);
       });
     }

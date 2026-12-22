@@ -16,7 +16,8 @@
   };
   NF.render = function (html, active, opts = {}) {
     const r = freshRoot();
-    r.innerHTML = NF.navbar(active) + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
+    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : '';
+    r.innerHTML = NF.navbar(active) + ro + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
     NF.bindNavbar(r);
     afterRender();
   };
@@ -80,7 +81,7 @@
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
     [/^rapports(?:-(ventes|clients|produits|impayes|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
-    [/^parametres(?:-(compte|entreprise|options|documents|impression|numerotation|email|relances|formats|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
+    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],
     [/^documentation(?:-([a-z0-9-]+))?$/, m => NF.views.docs(m[1])],

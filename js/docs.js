@@ -102,6 +102,13 @@
     const hit = NF.TERMS.find(t => t[0] !== 'custom' && t[0] !== 'order' && NF.dueFromTerm(t[0], issue) === due);
     return hit ? hit[0] : 'custom';
   };
+  // Service émetteur : ses coordonnées remplacent celles de l'entreprise sur le document
+  NF.docSeller = function (doc, settings) {
+    const s = settings || NF.state.settings, co = { ...s.company, ...(doc.seller || {}) };
+    const dep = doc.departmentId && (s.departments || []).find(d => d.id === doc.departmentId);
+    if (dep) ['name', 'address', 'postal', 'city', 'phone', 'email'].forEach(k => { if (String(dep[k] || '').trim()) co[k] = dep[k]; });
+    return co;
+  };
   NF.sellerFromSettings = function () {
     const co = NF.state.settings.company;
     return { name: co.name || NF.state.account.name, legalName: co.legalName || '', address: co.address, postal: co.postal || '', city: co.city, country: co.country, ncc: co.ncc, rccm: co.rccm, phone: co.phone, email: co.email };
@@ -155,7 +162,7 @@
     const doc = {
       id: NF.uid(), type, number: '', issueDate, saleDate: issueDate, saleLabel: 'Date de vente', place: s.company.city || '',
       dueDate: g === 'quote' ? NF.addDays(issueDate, s.quoteDays || 30) : g === 'invoice' && type !== 'avoir' ? NF.addDays(issueDate, s.paymentDays ?? 30) : '',
-      seller: NF.sellerFromSettings(), subject: '', salesperson: '', test: false, template: '', showDiscount: false, hideSignature: false,
+      seller: NF.sellerFromSettings(), subject: '', salesperson: '', test: false, template: '', showDiscount: false, hideSignature: false, departmentId: '', warehouseId: '', lang: s.docLang || 'fr',
       currency: s.currency || 'XOF', vatEnabled: !!s.vatEnabled,
       clientId: '', client: { name: '', nature: 'pro', contactName: '', address: '', postal: '', city: '', country: s.company.country || '', ncc: '', rccm: '', email: '', phone: '' },
       items: [NF.newLine()], payments: [], status: g === 'quote' ? 'pending' : 'issued',
@@ -183,19 +190,29 @@
       paymentMethod: src.paymentMethod, sourceId: src.id,
       seller: NF.clone(src.seller || base.seller), subject: src.subject || '', salesperson: src.salesperson || '', template: src.template || '', showDiscount: !!src.showDiscount,
       hideSignature: !!src.hideSignature, reverseCharge: !!src.reverseCharge, place: src.place || base.place,
+      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang,
     };
     return d;
   };
 
   /* ---------- Stock : mouvements saisis + ventes (factures, acomptes) − avoirs ---------- */
-  NF.stockMap = function () {
-    const m = {};
-    NF.data.list('products').forEach(p => { if (p.track) m[p.id] = (p.moves || []).reduce((a, x) => a + NF.toNum(x.qty), 0); });
+  // Entrepôts : sans entrepôt défini, le stock est global ; sinon un mouvement sans entrepôt (ou d'un entrepôt supprimé) va au premier
+  NF.warehouses = () => NF.state?.settings?.warehouses || [];
+  const whOf = id => { const l = NF.warehouses(); return l.some(w => w.id === id) ? id : (l[0]?.id || ''); };
+  // { produit : { entrepôt : quantité } }
+  NF.stockTable = function () {
+    const t = {}, add = (pid, wh, q) => { if (pid in t) t[pid][wh] = (t[pid][wh] || 0) + q; };
+    NF.data.list('products').forEach(p => { if (p.track) { t[p.id] = {}; (p.moves || []).forEach(x => add(p.id, whOf(x.wh), NF.toNum(x.qty))); } });
     NF.data.list('documents').forEach(d => {
       if (d.status === 'cancelled' || d.test || !(NF.ACCOUNTING_TYPES.includes(d.type))) return;
-      const k = d.type === 'avoir' ? 1 : -1;
-      (d.items || []).forEach(l => { if (l.productId && l.productId in m) m[l.productId] += k * NF.toNum(l.qty); });
+      const k = d.type === 'avoir' ? 1 : -1, wh = whOf(d.warehouseId);
+      (d.items || []).forEach(l => { if (l.productId) add(l.productId, wh, k * NF.toNum(l.qty)); });
     });
+    return t;
+  };
+  NF.stockMap = function (whId) {
+    const m = {}, t = NF.stockTable();
+    Object.keys(t).forEach(pid => { m[pid] = whId === undefined ? Object.values(t[pid]).reduce((a, b) => a + b, 0) : (t[pid][whId] || 0); });
     return m;
   };
 
@@ -211,6 +228,7 @@
   };
   // Crée les factures dont la date est arrivée (au plus 12 rattrapages par modèle) ; renvoie leur nombre
   NF.runRecurring = async function () {
+    if (!NF.can('write')) return 0; // un lecteur ne crée rien
     const today = NF.today(); let made = 0;
     for (const src of NF.data.list('documents')) {
       const r = src.recur; if (!r || !r.next || r.stopped) continue;
@@ -253,6 +271,28 @@
     ['pointille', 'Pointillé', 'Séparateurs en pointillés, style carnet'],
     ['vibrant', 'Vibrant', 'Cartes arrondies et teintes de la couleur choisie'],
   ];
+
+  // Facture en anglais : libellés fixes du document (le contenu saisi n'est jamais traduit)
+  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English']];
+  const EN = {
+    'Facture': 'Invoice', 'Devis': 'Quote', 'Facture proforma': 'Proforma invoice', 'Bon de commande': 'Purchase order', "Facture d'acompte": 'Down payment invoice',
+    'Facture de solde': 'Final invoice', "Facture d'avoir": 'Credit note', 'Bon de livraison': 'Delivery note', "Bon d'intervention": 'Service report', 'Reçu de paiement': 'Payment receipt',
+    'Expéditeur': 'Sender', 'Destinataire': 'Recipient', 'Émetteur': 'Issuer', 'Fournisseur': 'Supplier', 'Prestataire': 'Service provider', 'Client': 'Customer', 'Payeur': 'Payer',
+    'Vendeur': 'Seller', 'Acheteur': 'Buyer', 'Facturé à': 'Bill to',
+    'Visa expéditeur': 'Sender signature', 'Visa client': 'Customer signature', 'Visa émetteur': 'Issuer signature', 'Acceptation fournisseur': 'Supplier acceptance', 'Visa technicien': 'Technician signature',
+    'Cachet / signature': 'Stamp / signature', 'Acceptation client': 'Customer acceptance', 'Accusé client': 'Customer acknowledgement', 'Mention Lu et approuvé': 'Write "Read and approved"', 'Mention Bon pour accord': 'Write "Agreed"',
+    'N°': 'No.', 'Date': 'Date', 'Lieu': 'Place', 'Date de vente': 'Sale date', 'N° de commande': 'Order no.', 'Contact client': 'Customer contact', 'Émis par': 'Issued by',
+    'Livraison prévue': 'Expected delivery', "Valable jusqu'au": 'Valid until', 'Livraison': 'Delivery', 'Échéance': 'Due date',
+    'Réf.': 'Ref.', 'Désignation': 'Description', 'Quantité': 'Quantity', 'Unité': 'Unit', 'Qté': 'Qty', 'P.U.': 'Unit price', 'Remise': 'Discount', 'TVA': 'VAT', 'Total': 'Total',
+    'Sous-total': 'Subtotal', 'Aucune ligne': 'No items', 'Acompte(s) lié(s)': 'Linked down payment(s)', 'Acompte ': 'Down payment ', 'Total HT': 'Total excl. VAT', 'Total TTC': 'Total incl. VAT', 'Total à déduire': 'Total to deduct',
+    'Montant payé': 'Amount paid', 'Remboursé': 'Refunded', 'Déjà payé': 'Already paid', 'Reste à payer': 'Balance due',
+    'Règlement': 'Payment', 'Informations': 'Information', 'Conditions de livraison': 'Delivery conditions', 'Réserves et mentions légales': 'Reservations and legal notices', 'Conditions': 'Terms', 'Mentions': 'Notes',
+    'Mode de règlement : ': 'Payment method: ', 'À régler avant le ': 'Payable before ', 'Banque : ': 'Bank: ', 'Mobile Money : ': 'Mobile Money: ',
+    'Objet :': 'Subject:', 'Réf. : ': 'Ref.: ', 'Date : ': 'Date: ', 'Signature :': 'Signature:', 'Document test': 'Test document', 'au capital de ': 'share capital ',
+    'Tél. : ': 'Tel.: ', 'Dénomination sociale : ': 'Legal name: ', 'Régime : ': 'Tax regime: ', "À l'attention de ": 'Attn: ', 'Autoliquidation': 'Reverse charge', ' : la taxe est due par le preneur.': ': the tax is payable by the customer.',
+    'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
+  };
+  const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -262,7 +302,8 @@
     avoir: [['Visa émetteur'], ['Accusé client', OK]], solde: [['Visa émetteur'], ['Visa client', OK]], acompte: [['Visa émetteur'], ['Visa client', OK]] };
   NF.renderPaper = function (doc, opts = {}) {
     const s = { ...NF.state.settings, ...(opts.settings || {}) }, T = NF.TYPES[doc.type];
-    const co = { ...s.company, ...(doc.seller || {}) };
+    const en = doc.lang === 'en', L = x => (en && EN[x]) || x;
+    const co = NF.docSeller(doc, s);
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
     const vatOn = !!doc.vatEnabled;
@@ -270,85 +311,85 @@
     const st = NF.docStatus(doc);
     const src = doc.sourceId ? NF.data.get('documents', doc.sourceId) : null;
     const line = (...a) => a.filter(Boolean).map(esc).join('<br>');
-    const coLines = line(co.legalName && 'Dénomination sociale : ' + co.legalName, co.address, [co.postal, co.city].filter(Boolean).join(' ') + (co.country ? (co.postal || co.city ? ', ' : '') + co.country : ''), co.phone && 'Tél. : ' + co.phone, co.email, co.website,
-      co.ncc && NF.taxShort() + ' : ' + co.ncc, co.rccm && NF.regShort() + ' : ' + co.rccm, co.taxRegime && 'Régime : ' + co.taxRegime + (co.taxOffice ? ' — ' + co.taxOffice : ''));
+    const coLines = line(co.legalName && L('Dénomination sociale : ') + co.legalName, co.address, [co.postal, co.city].filter(Boolean).join(' ') + (co.country ? (co.postal || co.city ? ', ' : '') + co.country : ''), co.phone && L('Tél. : ') + co.phone, co.email, co.website,
+      co.ncc && NF.taxShort() + ' : ' + co.ncc, co.rccm && NF.regShort() + ' : ' + co.rccm, co.taxRegime && L('Régime : ') + co.taxRegime + (co.taxOffice ? ' — ' + co.taxOffice : ''));
     const cl = doc.client || {};
-    const clLines = line(cl.contactName && 'À l\'attention de ' + cl.contactName, cl.address, [cl.postal, cl.city].filter(Boolean).join(' ') + (cl.country ? (cl.postal || cl.city ? ', ' : '') + cl.country : ''),
-      cl.phone && 'Tél. : ' + cl.phone, cl.email, cl.ncc && NF.taxShort() + ' : ' + cl.ncc, cl.rccm && NF.regShort() + ' : ' + cl.rccm);
+    const clLines = line(cl.contactName && L("À l'attention de ") + cl.contactName, cl.address, [cl.postal, cl.city].filter(Boolean).join(' ') + (cl.country ? (cl.postal || cl.city ? ', ' : '') + cl.country : ''),
+      cl.phone && L('Tél. : ') + cl.phone, cl.email, cl.ncc && NF.taxShort() + ' : ' + cl.ncc, cl.rccm && NF.regShort() + ' : ' + cl.rccm);
     const dates = [
-      ['N°', doc.number],
-      ['Date', NF.fdate(doc.issueDate)],
-      doc.place ? ['Lieu', doc.place] : null,
-      doc.saleDate && (doc.saleDate !== doc.issueDate || (doc.saleLabel && doc.saleLabel !== 'Date de vente')) && doc.type !== 'recu' ? [doc.saleLabel || 'Date de vente', NF.fdate(doc.saleDate)] : null,
-      doc.type === 'livraison' && src && src.type === 'commande' ? ['N° de commande', src.number] : null,
-      doc.type === 'livraison' && cl.contactName ? ['Contact client', cl.contactName] : null,
-      doc.salesperson ? [doc.type === 'livraison' ? 'Émis par' : 'Vendeur', doc.salesperson] : null,
-      doc.dueDate ? [doc.type === 'commande' ? 'Livraison prévue' : T.group === 'quote' ? 'Valable jusqu\'au' : doc.type === 'livraison' ? 'Livraison' : 'Échéance', NF.fdate(doc.dueDate)] : null,
+      [L('N°'), doc.number],
+      [L('Date'), NF.fdate(doc.issueDate)],
+      doc.place ? [L('Lieu'), doc.place] : null,
+      doc.saleDate && (doc.saleDate !== doc.issueDate || (doc.saleLabel && doc.saleLabel !== 'Date de vente')) && doc.type !== 'recu' ? [L(doc.saleLabel || 'Date de vente'), NF.fdate(doc.saleDate)] : null,
+      doc.type === 'livraison' && src && src.type === 'commande' ? [L('N° de commande'), src.number] : null,
+      doc.type === 'livraison' && cl.contactName ? [L('Contact client'), cl.contactName] : null,
+      doc.salesperson ? [L(doc.type === 'livraison' ? 'Émis par' : 'Vendeur'), doc.salesperson] : null,
+      doc.dueDate ? [L(doc.type === 'commande' ? 'Livraison prévue' : T.group === 'quote' ? "Valable jusqu'au" : doc.type === 'livraison' ? 'Livraison' : 'Échéance'), NF.fdate(doc.dueDate)] : null,
     ].filter(Boolean);
 
     const hasDiscount = !!doc.showDiscount || (doc.items || []).some(l => !l.kind && NF.toNum(l.discount));
     const isBL = doc.type === 'livraison' && !showPrices;
     const cols = isBL ? 4 : 2 + (showPrices ? 2 + (hasDiscount ? 1 : 0) + (vatOn ? 1 : 0) : 0);
-    const head = isBL ? '<thead><tr><th>Réf.</th><th>Désignation</th><th class="r">Quantité</th><th>Unité</th></tr></thead>' : '<thead><tr><th>Désignation</th><th class="r">Qté</th>' + (showPrices ? '<th class="r">P.U.</th>' + (hasDiscount ? '<th class="r">Remise</th>' : '') + (vatOn ? '<th class="r">TVA</th>' : '') + '<th class="r">Total</th>' : '') + '</tr></thead>';
+    const head = isBL ? '<thead><tr><th>' + L('Réf.') + '</th><th>' + L('Désignation') + '</th><th class="r">' + L('Quantité') + '</th><th>' + L('Unité') + '</th></tr></thead>' : '<thead><tr><th>' + L('Désignation') + '</th><th class="r">' + L('Qté') + '</th>' + (showPrices ? '<th class="r">' + L('P.U.') + '</th>' + (hasDiscount ? '<th class="r">' + L('Remise') + '</th>' : '') + (vatOn ? '<th class="r">' + L('TVA') + '</th>' : '') + '<th class="r">' + L('Total') + '</th>' : '') + '</tr></thead>';
     // Les sauts de page découpent le tableau en plusieurs segments
     const segs = [[]], linked = [];
     let run = 0;
     (doc.items || []).forEach(l => {
       if (l.kind === 'break') { segs.push([]); return; }
       if (l.kind === 'text') { if (String(l.text || '').trim()) segs[segs.length - 1].push('<tr class="tx"><td colspan="' + cols + '">' + esc(l.text) + '</td></tr>'); return; }
-      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">Sous-total' + (vatOn ? ' HT' : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
+      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? (en ? ' excl. VAT' : ' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
       if (!(l.name || l.desc || NF.toNum(l.price))) return;
       const lc = NF.lineCalc(l, vatOn);
       if (l.acompteOf) { linked.push({ label: l.name, amount: lc.ht }); return; }
       run += lc.ht;
       if (isBL) { segs[segs.length - 1].push('<tr><td class="rf2">' + esc(l.ref || '') + '</td><td><strong>' + esc(l.name) + '</strong>' + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td><td class="r">' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + '</td><td>' + esc(l.unit || '') + '</td></tr>'); return; }
-      segs[segs.length - 1].push('<tr><td><strong>' + esc(l.name) + '</strong>' + (l.ref ? ' <span class="rf">Réf. ' + esc(l.ref) + '</span>' : '') + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td>' +
+      segs[segs.length - 1].push('<tr><td><strong>' + esc(l.name) + '</strong>' + (l.ref ? ' <span class="rf">' + L('Réf.') + ' ' + esc(l.ref) + '</span>' : '') + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td>' +
         '<td class="r">' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + (l.unit ? ' ' + esc(l.unit) : '') + '</td>' +
         (showPrices ? '<td class="r">' + m(l.price) + '</td>' +
           (hasDiscount ? '<td class="r">' + (NF.toNum(l.discount) ? NF.pct(l.discount) : '—') + '</td>' : '') +
           (vatOn ? '<td class="r">' + (l.vatOff ? '—' : NF.pct(lc.vat)) + '</td>' : '') +
           '<td class="r">' + m(lc.ht) + '</td>' : '') + '</tr>');
     });
-    const linesHtml = segs.map((rows, i) => (i ? '<div class="p-break" style="break-after:page;page-break-after:always"></div>' : '') + '<table class="p-lines">' + head + '<tbody>' + (rows.join('') || (i ? '' : '<tr><td colspan="' + cols + '" style="color:#64737a">Aucune ligne</td></tr>')) + '</tbody></table>').join('');
+    const linesHtml = segs.map((rows, i) => (i ? '<div class="p-break" style="break-after:page;page-break-after:always"></div>' : '') + '<table class="p-lines">' + head + '<tbody>' + (rows.join('') || (i ? '' : '<tr><td colspan="' + cols + '" style="color:#64737a">' + L('Aucune ligne') + '</td></tr>')) + '</tbody></table>').join('');
 
-    const linkedHtml = linked.length ? '<div class="p-linked avoid-break"><h4>Acompte(s) lié(s)</h4><table>' + linked.map(a => '<tr><td>' + esc(a.label.replace(/^Acompte déjà facturé : /, 'Acompte ')) + '</td><td class="r">' + m(-a.amount) + '</td></tr>').join('') + '</table></div>' : '';
-    const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">Montants exprimés en ' + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
+    const linkedHtml = linked.length ? '<div class="p-linked avoid-break"><h4>' + L('Acompte(s) lié(s)') + '</h4><table>' + linked.map(a => '<tr><td>' + esc(a.label.replace(/^Acompte déjà facturé : /, L('Acompte '))) + '</td><td class="r">' + m(-a.amount) + '</td></tr>').join('') + '</table></div>' : '';
+    const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">' + L('Montants exprimés en ') + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
-      (vatOn ? '<tr><td>Total HT</td><td>' + m(t.ht) + '</td></tr>' : '') +
-      (vatOn ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + (rates.length > 1 ? ' sur ' + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>TVA</td><td>' + m(0) + '</td></tr>' : '') +
-      '<tr class="g"><td>' + (doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
-      (doc.type === 'recu' ? '<tr class="rest"><td>Montant payé</td><td>' + m(t.ttc) + '</td></tr>' : '') +
-      (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + (doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>Reste à payer</td><td>' + m(t.rest) + '</td></tr>' : '') +
+      (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
+      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
+      '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
+      (doc.type === 'recu' ? '<tr class="rest"><td>' + L('Montant payé') + '</td><td>' + m(t.ttc) + '</td></tr>' : '') +
+      (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + L(doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>' + L('Reste à payer') + '</td><td>' + m(t.rest) + '</td></tr>' : '') +
       '</table>' : '';
 
-    const words = showPrices && T.words && s.showWords !== false ? '<p class="p-words"><strong>Montant en lettres</strong>' + esc(T.words) + ' à la somme de : <b>' + esc(NF.amountInWords(t.ttc, c).replace(/^./, ch => ch.toLowerCase())) + (vatOn ? ' TTC' : '') + '</b>.</p>' : '';
+    const words = showPrices && T.words && s.showWords !== false && !en ? '<p class="p-words"><strong>Montant en lettres</strong>' + esc(T.words) + ' à la somme de : <b>' + esc(NF.amountInWords(t.ttc, c).replace(/^./, ch => ch.toLowerCase())) + (vatOn ? ' TTC' : '') + '</b>.</p>' : '';
 
     const pay = [];
-    if (doc.paymentMethod) pay.push('Mode de règlement : ' + doc.paymentMethod);
-    if (T.group === 'invoice' && doc.dueDate && doc.type !== 'avoir') pay.push('À régler avant le ' + NF.fdate(doc.dueDate));
-    if (s.showPayInfo !== false && (co.bank || co.iban)) pay.push('Banque : ' + [co.bank, co.iban].filter(Boolean).join(' — '));
-    if (s.showPayInfo !== false && co.mobileMoney) pay.push('Mobile Money : ' + co.mobileMoney);
-    const info = (pay.length && showPrices ? '<div><h4>Règlement</h4><p>' + esc(pay.join('\n')) + '</p></div>' : '<div></div>') +
-      (doc.notes ? '<div><h4>' + (doc.type === 'livraison' ? 'Conditions de livraison' : 'Informations') + '</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
-      (doc.terms ? '<div><h4>' + (doc.type === 'livraison' ? 'Réserves et mentions légales' : T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
+    if (doc.paymentMethod) pay.push(L('Mode de règlement : ') + doc.paymentMethod);
+    if (T.group === 'invoice' && doc.dueDate && doc.type !== 'avoir') pay.push(L('À régler avant le ') + NF.fdate(doc.dueDate));
+    if (s.showPayInfo !== false && (co.bank || co.iban)) pay.push(L('Banque : ') + [co.bank, co.iban].filter(Boolean).join(' — '));
+    if (s.showPayInfo !== false && co.mobileMoney) pay.push(L('Mobile Money : ') + co.mobileMoney);
+    const info = (pay.length && showPrices ? '<div><h4>' + L('Règlement') + '</h4><p>' + esc(pay.join('\n')) + '</p></div>' : '<div></div>') +
+      (doc.notes ? '<div><h4>' + L(doc.type === 'livraison' ? 'Conditions de livraison' : 'Informations') + '</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
+      (doc.terms ? '<div><h4>' + L(doc.type === 'livraison' ? 'Réserves et mentions légales' : T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
 
-    const stamp = doc.test ? '<div class="p-stamp test">Document test</div>' : st.key === 'paid' || (doc.type === 'recu' && doc.status !== 'cancelled') ? '<div class="p-stamp paid">' + esc(doc.type === 'recu' ? 'Payé' : st.label) + '</div>' : st.key === 'cancelled' ? '<div class="p-stamp cancel">' + esc(st.label) + '</div>' : '';
-    const legal = s.footer || [co.name, co.legalForm, co.capital && 'au capital de ' + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
+    const stamp = doc.test ? '<div class="p-stamp test">' + L('Document test') + '</div>' : st.key === 'paid' || (doc.type === 'recu' && doc.status !== 'cancelled') ? '<div class="p-stamp paid">' + esc(L(doc.type === 'recu' ? 'Payé' : st.label)) + '</div>' : st.key === 'cancelled' ? '<div class="p-stamp cancel">' + esc(L(st.label)) + '</div>' : '';
+    const legal = s.footer || [co.name, co.legalForm, co.capital && L('au capital de ') + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
     const coName = co.name || NF.state.account.name;
 
     return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
-      '<div class="p-title"><h2>' + esc(T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
-      '<div class="p-parties"><div class="p-box"><h4>' + (PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
-      '<div class="p-box client"><h4>' + (PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
-      (doc.subject ? '<p class="p-subject"><strong>Objet :</strong> ' + esc(doc.subject) + '</p>' : '') +
-      (src ? '<p class="p-ref">Réf. : ' + esc(NF.TYPES[src.type].label) + ' n° ' + esc(src.number) + ' du ' + NF.fdate(src.issueDate) + '</p>' : '') +
+      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
+      '<div class="p-parties"><div class="p-box"><h4>' + L(PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
+      '<div class="p-box client"><h4>' + L(PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
+      (doc.subject ? '<p class="p-subject"><strong>' + L('Objet :') + '</strong> ' + esc(doc.subject) + '</p>' : '') +
+      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(en ? (ENT[src.type] || EN[NF.TYPES[src.type].label] || NF.TYPES[src.type].label) : NF.TYPES[src.type].label) + (en ? ' no. ' : ' n° ') + esc(src.number) + (en ? ' of ' : ' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
       curNote + linesHtml + linkedHtml +
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
-      (doc.reverseCharge ? '<p class="p-rc"><strong>Autoliquidation</strong> : la taxe est due par le preneur.</p>' : '') +
+      (doc.reverseCharge ? '<p class="p-rc"><strong>' + L('Autoliquidation') + '</strong>' + L(' : la taxe est due par le preneur.') + '</p>' : '') +
       '<div class="p-info avoid-break">' + info + '</div>' +
-      (s.showSignature !== false && !doc.hideSignature && VISA[doc.type] ? '<div class="p-sign2 avoid-break">' + VISA[doc.type].map(v => '<div><h4>' + esc(v[0]) + '</h4>' + (v[1] ? '<p class="mention">(' + esc(v[1]) + ')</p>' : '') + '<p>Date : </p><p>Signature :</p></div>').join('') + '</div>' : '') +
+      (s.showSignature !== false && !doc.hideSignature && VISA[doc.type] ? '<div class="p-sign2 avoid-break">' + VISA[doc.type].map(v => '<div><h4>' + esc(L(v[0])) + '</h4>' + (v[1] ? '<p class="mention">(' + esc(L(v[1])) + ')</p>' : '') + '<p>' + L('Date : ') + '</p><p>' + L('Signature :') + '</p></div>').join('') + '</div>' : '') +
       '<div class="p-foot">' + esc(legal) + '</div></article>';
   };
 

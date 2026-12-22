@@ -1222,6 +1222,10 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .d-mlist a{display:flex;align-items:center;gap:8px;padding:8px 0;color:var(--ink);text-decoration:none;border-top:1px solid var(--line);font-size:15px}
 .d-mlist h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:12px 0 2px}
 @media(max-width:900px){.d-mtoc{display:block}}
+
+/* Équipe et droits */
+.ro-banner{background:#fbf6e9;border-bottom:1px solid #e8d9ad;color:#6b5320;text-align:center;padding:8px 14px;font-size:14px;font-weight:600}
+#team-list select{min-height:36px}
 </style>
 </head>
 <body>
@@ -1814,10 +1818,20 @@ window.NF = window.NF || {};
   /* ---------- Accès aux données de la session ouverte ---------- */
   NF.state = null; // { account, settings, documents, contacts, products, expenses }
 
+  // Droits de la personne connectée (serveur : propriétaire, administrateur, éditeur, lecteur ; ailleurs : toujours propriétaire)
+  NF.ROLE_LABELS = { owner: 'Propriétaire', admin: 'Administrateur', editor: 'Éditeur', viewer: 'Lecteur' };
+  NF.role = () => NF.state?.account?.role || 'owner';
+  NF.can = what => { const r = NF.role(); return what === 'write' ? r !== 'viewer' : what === 'settings' ? r === 'owner' || r === 'admin' : what === 'owner' ? r === 'owner' : true; };
+  const need = what => {
+    if (NF.can(what)) return;
+    NF.toast(what === 'write' ? 'Accès en lecture seule : vous ne pouvez pas modifier les données.' : 'Seuls le propriétaire et les administrateurs peuvent modifier les paramètres.', 'bad');
+    throw Object.assign(new Error('forbidden'), { code: 'forbidden' });
+  };
   NF.data = {
     list(col) { return Object.values(NF.state?.[col] || {}); },
     get(col, id) { return NF.state?.[col]?.[id] || null; },
     async put(col, obj) {
+      need('write');
       obj.updatedAt = Date.now();
       if (!obj.createdAt) obj.createdAt = obj.updatedAt;
       NF.state[col][obj.id] = obj;
@@ -1825,13 +1839,14 @@ window.NF = window.NF || {};
       return obj;
     },
     async putMany(col, objs) {
+      need('write');
       const now = Date.now();
       objs.forEach(o => { o.updatedAt = now; o.createdAt = o.createdAt || now; NF.state[col][o.id] = o; });
       await NF.backend.putMany(col, objs);
     },
-    async remove(col, id) { delete NF.state[col][id]; await NF.backend.del(col, id); },
-    async removeMany(col, ids) { ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
-    async saveSettings(s) { NF.state.settings = s; await NF.backend.saveSettings(s); },
+    async remove(col, id) { need('write'); delete NF.state[col][id]; await NF.backend.del(col, id); },
+    async removeMany(col, ids) { need('write'); ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
+    async saveSettings(s) { need('settings'); NF.state.settings = s; await NF.backend.saveSettings(s); },
   };
 
   // Modification reçue d'un autre appareil (mode Claude)
@@ -2015,6 +2030,14 @@ window.NF = window.NF || {};
         clear() { http('POST', 'api/logout', {}).catch(() => { }); },
       },
       close() { stopSync(); },
+
+      // Équipe : collaborateurs du compte (propriétaire et administrateurs)
+      members: {
+        async list() { return (await http('GET', 'api/members')).members || []; },
+        async add(m) { return (await http('POST', 'api/members', m)).member; },
+        async update(id, patch) { return (await http('PATCH', 'api/members/' + encodeURIComponent(id), patch)).member; },
+        async remove(id) { await http('DELETE', 'api/members/' + encodeURIComponent(id)); },
+      },
 
       // Comptes : tout passe par le serveur (mot de passe haché avec scrypt, jamais renvoyé)
       auth: {
@@ -2331,6 +2354,13 @@ window.NF = window.NF || {};
     const hit = NF.TERMS.find(t => t[0] !== 'custom' && t[0] !== 'order' && NF.dueFromTerm(t[0], issue) === due);
     return hit ? hit[0] : 'custom';
   };
+  // Service émetteur : ses coordonnées remplacent celles de l'entreprise sur le document
+  NF.docSeller = function (doc, settings) {
+    const s = settings || NF.state.settings, co = { ...s.company, ...(doc.seller || {}) };
+    const dep = doc.departmentId && (s.departments || []).find(d => d.id === doc.departmentId);
+    if (dep) ['name', 'address', 'postal', 'city', 'phone', 'email'].forEach(k => { if (String(dep[k] || '').trim()) co[k] = dep[k]; });
+    return co;
+  };
   NF.sellerFromSettings = function () {
     const co = NF.state.settings.company;
     return { name: co.name || NF.state.account.name, legalName: co.legalName || '', address: co.address, postal: co.postal || '', city: co.city, country: co.country, ncc: co.ncc, rccm: co.rccm, phone: co.phone, email: co.email };
@@ -2384,7 +2414,7 @@ window.NF = window.NF || {};
     const doc = {
       id: NF.uid(), type, number: '', issueDate, saleDate: issueDate, saleLabel: 'Date de vente', place: s.company.city || '',
       dueDate: g === 'quote' ? NF.addDays(issueDate, s.quoteDays || 30) : g === 'invoice' && type !== 'avoir' ? NF.addDays(issueDate, s.paymentDays ?? 30) : '',
-      seller: NF.sellerFromSettings(), subject: '', salesperson: '', test: false, template: '', showDiscount: false, hideSignature: false,
+      seller: NF.sellerFromSettings(), subject: '', salesperson: '', test: false, template: '', showDiscount: false, hideSignature: false, departmentId: '', warehouseId: '', lang: s.docLang || 'fr',
       currency: s.currency || 'XOF', vatEnabled: !!s.vatEnabled,
       clientId: '', client: { name: '', nature: 'pro', contactName: '', address: '', postal: '', city: '', country: s.company.country || '', ncc: '', rccm: '', email: '', phone: '' },
       items: [NF.newLine()], payments: [], status: g === 'quote' ? 'pending' : 'issued',
@@ -2412,19 +2442,29 @@ window.NF = window.NF || {};
       paymentMethod: src.paymentMethod, sourceId: src.id,
       seller: NF.clone(src.seller || base.seller), subject: src.subject || '', salesperson: src.salesperson || '', template: src.template || '', showDiscount: !!src.showDiscount,
       hideSignature: !!src.hideSignature, reverseCharge: !!src.reverseCharge, place: src.place || base.place,
+      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang,
     };
     return d;
   };
 
   /* ---------- Stock : mouvements saisis + ventes (factures, acomptes) − avoirs ---------- */
-  NF.stockMap = function () {
-    const m = {};
-    NF.data.list('products').forEach(p => { if (p.track) m[p.id] = (p.moves || []).reduce((a, x) => a + NF.toNum(x.qty), 0); });
+  // Entrepôts : sans entrepôt défini, le stock est global ; sinon un mouvement sans entrepôt (ou d'un entrepôt supprimé) va au premier
+  NF.warehouses = () => NF.state?.settings?.warehouses || [];
+  const whOf = id => { const l = NF.warehouses(); return l.some(w => w.id === id) ? id : (l[0]?.id || ''); };
+  // { produit : { entrepôt : quantité } }
+  NF.stockTable = function () {
+    const t = {}, add = (pid, wh, q) => { if (pid in t) t[pid][wh] = (t[pid][wh] || 0) + q; };
+    NF.data.list('products').forEach(p => { if (p.track) { t[p.id] = {}; (p.moves || []).forEach(x => add(p.id, whOf(x.wh), NF.toNum(x.qty))); } });
     NF.data.list('documents').forEach(d => {
       if (d.status === 'cancelled' || d.test || !(NF.ACCOUNTING_TYPES.includes(d.type))) return;
-      const k = d.type === 'avoir' ? 1 : -1;
-      (d.items || []).forEach(l => { if (l.productId && l.productId in m) m[l.productId] += k * NF.toNum(l.qty); });
+      const k = d.type === 'avoir' ? 1 : -1, wh = whOf(d.warehouseId);
+      (d.items || []).forEach(l => { if (l.productId) add(l.productId, wh, k * NF.toNum(l.qty)); });
     });
+    return t;
+  };
+  NF.stockMap = function (whId) {
+    const m = {}, t = NF.stockTable();
+    Object.keys(t).forEach(pid => { m[pid] = whId === undefined ? Object.values(t[pid]).reduce((a, b) => a + b, 0) : (t[pid][whId] || 0); });
     return m;
   };
 
@@ -2440,6 +2480,7 @@ window.NF = window.NF || {};
   };
   // Crée les factures dont la date est arrivée (au plus 12 rattrapages par modèle) ; renvoie leur nombre
   NF.runRecurring = async function () {
+    if (!NF.can('write')) return 0; // un lecteur ne crée rien
     const today = NF.today(); let made = 0;
     for (const src of NF.data.list('documents')) {
       const r = src.recur; if (!r || !r.next || r.stopped) continue;
@@ -2482,6 +2523,28 @@ window.NF = window.NF || {};
     ['pointille', 'Pointillé', 'Séparateurs en pointillés, style carnet'],
     ['vibrant', 'Vibrant', 'Cartes arrondies et teintes de la couleur choisie'],
   ];
+
+  // Facture en anglais : libellés fixes du document (le contenu saisi n'est jamais traduit)
+  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English']];
+  const EN = {
+    'Facture': 'Invoice', 'Devis': 'Quote', 'Facture proforma': 'Proforma invoice', 'Bon de commande': 'Purchase order', "Facture d'acompte": 'Down payment invoice',
+    'Facture de solde': 'Final invoice', "Facture d'avoir": 'Credit note', 'Bon de livraison': 'Delivery note', "Bon d'intervention": 'Service report', 'Reçu de paiement': 'Payment receipt',
+    'Expéditeur': 'Sender', 'Destinataire': 'Recipient', 'Émetteur': 'Issuer', 'Fournisseur': 'Supplier', 'Prestataire': 'Service provider', 'Client': 'Customer', 'Payeur': 'Payer',
+    'Vendeur': 'Seller', 'Acheteur': 'Buyer', 'Facturé à': 'Bill to',
+    'Visa expéditeur': 'Sender signature', 'Visa client': 'Customer signature', 'Visa émetteur': 'Issuer signature', 'Acceptation fournisseur': 'Supplier acceptance', 'Visa technicien': 'Technician signature',
+    'Cachet / signature': 'Stamp / signature', 'Acceptation client': 'Customer acceptance', 'Accusé client': 'Customer acknowledgement', 'Mention Lu et approuvé': 'Write "Read and approved"', 'Mention Bon pour accord': 'Write "Agreed"',
+    'N°': 'No.', 'Date': 'Date', 'Lieu': 'Place', 'Date de vente': 'Sale date', 'N° de commande': 'Order no.', 'Contact client': 'Customer contact', 'Émis par': 'Issued by',
+    'Livraison prévue': 'Expected delivery', "Valable jusqu'au": 'Valid until', 'Livraison': 'Delivery', 'Échéance': 'Due date',
+    'Réf.': 'Ref.', 'Désignation': 'Description', 'Quantité': 'Quantity', 'Unité': 'Unit', 'Qté': 'Qty', 'P.U.': 'Unit price', 'Remise': 'Discount', 'TVA': 'VAT', 'Total': 'Total',
+    'Sous-total': 'Subtotal', 'Aucune ligne': 'No items', 'Acompte(s) lié(s)': 'Linked down payment(s)', 'Acompte ': 'Down payment ', 'Total HT': 'Total excl. VAT', 'Total TTC': 'Total incl. VAT', 'Total à déduire': 'Total to deduct',
+    'Montant payé': 'Amount paid', 'Remboursé': 'Refunded', 'Déjà payé': 'Already paid', 'Reste à payer': 'Balance due',
+    'Règlement': 'Payment', 'Informations': 'Information', 'Conditions de livraison': 'Delivery conditions', 'Réserves et mentions légales': 'Reservations and legal notices', 'Conditions': 'Terms', 'Mentions': 'Notes',
+    'Mode de règlement : ': 'Payment method: ', 'À régler avant le ': 'Payable before ', 'Banque : ': 'Bank: ', 'Mobile Money : ': 'Mobile Money: ',
+    'Objet :': 'Subject:', 'Réf. : ': 'Ref.: ', 'Date : ': 'Date: ', 'Signature :': 'Signature:', 'Document test': 'Test document', 'au capital de ': 'share capital ',
+    'Tél. : ': 'Tel.: ', 'Dénomination sociale : ': 'Legal name: ', 'Régime : ': 'Tax regime: ', "À l'attention de ": 'Attn: ', 'Autoliquidation': 'Reverse charge', ' : la taxe est due par le preneur.': ': the tax is payable by the customer.',
+    'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
+  };
+  const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -2491,7 +2554,8 @@ window.NF = window.NF || {};
     avoir: [['Visa émetteur'], ['Accusé client', OK]], solde: [['Visa émetteur'], ['Visa client', OK]], acompte: [['Visa émetteur'], ['Visa client', OK]] };
   NF.renderPaper = function (doc, opts = {}) {
     const s = { ...NF.state.settings, ...(opts.settings || {}) }, T = NF.TYPES[doc.type];
-    const co = { ...s.company, ...(doc.seller || {}) };
+    const en = doc.lang === 'en', L = x => (en && EN[x]) || x;
+    const co = NF.docSeller(doc, s);
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
     const vatOn = !!doc.vatEnabled;
@@ -2499,85 +2563,85 @@ window.NF = window.NF || {};
     const st = NF.docStatus(doc);
     const src = doc.sourceId ? NF.data.get('documents', doc.sourceId) : null;
     const line = (...a) => a.filter(Boolean).map(esc).join('<br>');
-    const coLines = line(co.legalName && 'Dénomination sociale : ' + co.legalName, co.address, [co.postal, co.city].filter(Boolean).join(' ') + (co.country ? (co.postal || co.city ? ', ' : '') + co.country : ''), co.phone && 'Tél. : ' + co.phone, co.email, co.website,
-      co.ncc && NF.taxShort() + ' : ' + co.ncc, co.rccm && NF.regShort() + ' : ' + co.rccm, co.taxRegime && 'Régime : ' + co.taxRegime + (co.taxOffice ? ' — ' + co.taxOffice : ''));
+    const coLines = line(co.legalName && L('Dénomination sociale : ') + co.legalName, co.address, [co.postal, co.city].filter(Boolean).join(' ') + (co.country ? (co.postal || co.city ? ', ' : '') + co.country : ''), co.phone && L('Tél. : ') + co.phone, co.email, co.website,
+      co.ncc && NF.taxShort() + ' : ' + co.ncc, co.rccm && NF.regShort() + ' : ' + co.rccm, co.taxRegime && L('Régime : ') + co.taxRegime + (co.taxOffice ? ' — ' + co.taxOffice : ''));
     const cl = doc.client || {};
-    const clLines = line(cl.contactName && 'À l\'attention de ' + cl.contactName, cl.address, [cl.postal, cl.city].filter(Boolean).join(' ') + (cl.country ? (cl.postal || cl.city ? ', ' : '') + cl.country : ''),
-      cl.phone && 'Tél. : ' + cl.phone, cl.email, cl.ncc && NF.taxShort() + ' : ' + cl.ncc, cl.rccm && NF.regShort() + ' : ' + cl.rccm);
+    const clLines = line(cl.contactName && L("À l'attention de ") + cl.contactName, cl.address, [cl.postal, cl.city].filter(Boolean).join(' ') + (cl.country ? (cl.postal || cl.city ? ', ' : '') + cl.country : ''),
+      cl.phone && L('Tél. : ') + cl.phone, cl.email, cl.ncc && NF.taxShort() + ' : ' + cl.ncc, cl.rccm && NF.regShort() + ' : ' + cl.rccm);
     const dates = [
-      ['N°', doc.number],
-      ['Date', NF.fdate(doc.issueDate)],
-      doc.place ? ['Lieu', doc.place] : null,
-      doc.saleDate && (doc.saleDate !== doc.issueDate || (doc.saleLabel && doc.saleLabel !== 'Date de vente')) && doc.type !== 'recu' ? [doc.saleLabel || 'Date de vente', NF.fdate(doc.saleDate)] : null,
-      doc.type === 'livraison' && src && src.type === 'commande' ? ['N° de commande', src.number] : null,
-      doc.type === 'livraison' && cl.contactName ? ['Contact client', cl.contactName] : null,
-      doc.salesperson ? [doc.type === 'livraison' ? 'Émis par' : 'Vendeur', doc.salesperson] : null,
-      doc.dueDate ? [doc.type === 'commande' ? 'Livraison prévue' : T.group === 'quote' ? 'Valable jusqu\'au' : doc.type === 'livraison' ? 'Livraison' : 'Échéance', NF.fdate(doc.dueDate)] : null,
+      [L('N°'), doc.number],
+      [L('Date'), NF.fdate(doc.issueDate)],
+      doc.place ? [L('Lieu'), doc.place] : null,
+      doc.saleDate && (doc.saleDate !== doc.issueDate || (doc.saleLabel && doc.saleLabel !== 'Date de vente')) && doc.type !== 'recu' ? [L(doc.saleLabel || 'Date de vente'), NF.fdate(doc.saleDate)] : null,
+      doc.type === 'livraison' && src && src.type === 'commande' ? [L('N° de commande'), src.number] : null,
+      doc.type === 'livraison' && cl.contactName ? [L('Contact client'), cl.contactName] : null,
+      doc.salesperson ? [L(doc.type === 'livraison' ? 'Émis par' : 'Vendeur'), doc.salesperson] : null,
+      doc.dueDate ? [L(doc.type === 'commande' ? 'Livraison prévue' : T.group === 'quote' ? "Valable jusqu'au" : doc.type === 'livraison' ? 'Livraison' : 'Échéance'), NF.fdate(doc.dueDate)] : null,
     ].filter(Boolean);
 
     const hasDiscount = !!doc.showDiscount || (doc.items || []).some(l => !l.kind && NF.toNum(l.discount));
     const isBL = doc.type === 'livraison' && !showPrices;
     const cols = isBL ? 4 : 2 + (showPrices ? 2 + (hasDiscount ? 1 : 0) + (vatOn ? 1 : 0) : 0);
-    const head = isBL ? '<thead><tr><th>Réf.</th><th>Désignation</th><th class="r">Quantité</th><th>Unité</th></tr></thead>' : '<thead><tr><th>Désignation</th><th class="r">Qté</th>' + (showPrices ? '<th class="r">P.U.</th>' + (hasDiscount ? '<th class="r">Remise</th>' : '') + (vatOn ? '<th class="r">TVA</th>' : '') + '<th class="r">Total</th>' : '') + '</tr></thead>';
+    const head = isBL ? '<thead><tr><th>' + L('Réf.') + '</th><th>' + L('Désignation') + '</th><th class="r">' + L('Quantité') + '</th><th>' + L('Unité') + '</th></tr></thead>' : '<thead><tr><th>' + L('Désignation') + '</th><th class="r">' + L('Qté') + '</th>' + (showPrices ? '<th class="r">' + L('P.U.') + '</th>' + (hasDiscount ? '<th class="r">' + L('Remise') + '</th>' : '') + (vatOn ? '<th class="r">' + L('TVA') + '</th>' : '') + '<th class="r">' + L('Total') + '</th>' : '') + '</tr></thead>';
     // Les sauts de page découpent le tableau en plusieurs segments
     const segs = [[]], linked = [];
     let run = 0;
     (doc.items || []).forEach(l => {
       if (l.kind === 'break') { segs.push([]); return; }
       if (l.kind === 'text') { if (String(l.text || '').trim()) segs[segs.length - 1].push('<tr class="tx"><td colspan="' + cols + '">' + esc(l.text) + '</td></tr>'); return; }
-      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">Sous-total' + (vatOn ? ' HT' : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
+      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? (en ? ' excl. VAT' : ' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
       if (!(l.name || l.desc || NF.toNum(l.price))) return;
       const lc = NF.lineCalc(l, vatOn);
       if (l.acompteOf) { linked.push({ label: l.name, amount: lc.ht }); return; }
       run += lc.ht;
       if (isBL) { segs[segs.length - 1].push('<tr><td class="rf2">' + esc(l.ref || '') + '</td><td><strong>' + esc(l.name) + '</strong>' + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td><td class="r">' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + '</td><td>' + esc(l.unit || '') + '</td></tr>'); return; }
-      segs[segs.length - 1].push('<tr><td><strong>' + esc(l.name) + '</strong>' + (l.ref ? ' <span class="rf">Réf. ' + esc(l.ref) + '</span>' : '') + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td>' +
+      segs[segs.length - 1].push('<tr><td><strong>' + esc(l.name) + '</strong>' + (l.ref ? ' <span class="rf">' + L('Réf.') + ' ' + esc(l.ref) + '</span>' : '') + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td>' +
         '<td class="r">' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + (l.unit ? ' ' + esc(l.unit) : '') + '</td>' +
         (showPrices ? '<td class="r">' + m(l.price) + '</td>' +
           (hasDiscount ? '<td class="r">' + (NF.toNum(l.discount) ? NF.pct(l.discount) : '—') + '</td>' : '') +
           (vatOn ? '<td class="r">' + (l.vatOff ? '—' : NF.pct(lc.vat)) + '</td>' : '') +
           '<td class="r">' + m(lc.ht) + '</td>' : '') + '</tr>');
     });
-    const linesHtml = segs.map((rows, i) => (i ? '<div class="p-break" style="break-after:page;page-break-after:always"></div>' : '') + '<table class="p-lines">' + head + '<tbody>' + (rows.join('') || (i ? '' : '<tr><td colspan="' + cols + '" style="color:#64737a">Aucune ligne</td></tr>')) + '</tbody></table>').join('');
+    const linesHtml = segs.map((rows, i) => (i ? '<div class="p-break" style="break-after:page;page-break-after:always"></div>' : '') + '<table class="p-lines">' + head + '<tbody>' + (rows.join('') || (i ? '' : '<tr><td colspan="' + cols + '" style="color:#64737a">' + L('Aucune ligne') + '</td></tr>')) + '</tbody></table>').join('');
 
-    const linkedHtml = linked.length ? '<div class="p-linked avoid-break"><h4>Acompte(s) lié(s)</h4><table>' + linked.map(a => '<tr><td>' + esc(a.label.replace(/^Acompte déjà facturé : /, 'Acompte ')) + '</td><td class="r">' + m(-a.amount) + '</td></tr>').join('') + '</table></div>' : '';
-    const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">Montants exprimés en ' + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
+    const linkedHtml = linked.length ? '<div class="p-linked avoid-break"><h4>' + L('Acompte(s) lié(s)') + '</h4><table>' + linked.map(a => '<tr><td>' + esc(a.label.replace(/^Acompte déjà facturé : /, L('Acompte '))) + '</td><td class="r">' + m(-a.amount) + '</td></tr>').join('') + '</table></div>' : '';
+    const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">' + L('Montants exprimés en ') + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
-      (vatOn ? '<tr><td>Total HT</td><td>' + m(t.ht) + '</td></tr>' : '') +
-      (vatOn ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + (rates.length > 1 ? ' sur ' + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>TVA</td><td>' + m(0) + '</td></tr>' : '') +
-      '<tr class="g"><td>' + (doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
-      (doc.type === 'recu' ? '<tr class="rest"><td>Montant payé</td><td>' + m(t.ttc) + '</td></tr>' : '') +
-      (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + (doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>Reste à payer</td><td>' + m(t.rest) + '</td></tr>' : '') +
+      (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
+      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
+      '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
+      (doc.type === 'recu' ? '<tr class="rest"><td>' + L('Montant payé') + '</td><td>' + m(t.ttc) + '</td></tr>' : '') +
+      (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + L(doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>' + L('Reste à payer') + '</td><td>' + m(t.rest) + '</td></tr>' : '') +
       '</table>' : '';
 
-    const words = showPrices && T.words && s.showWords !== false ? '<p class="p-words"><strong>Montant en lettres</strong>' + esc(T.words) + ' à la somme de : <b>' + esc(NF.amountInWords(t.ttc, c).replace(/^./, ch => ch.toLowerCase())) + (vatOn ? ' TTC' : '') + '</b>.</p>' : '';
+    const words = showPrices && T.words && s.showWords !== false && !en ? '<p class="p-words"><strong>Montant en lettres</strong>' + esc(T.words) + ' à la somme de : <b>' + esc(NF.amountInWords(t.ttc, c).replace(/^./, ch => ch.toLowerCase())) + (vatOn ? ' TTC' : '') + '</b>.</p>' : '';
 
     const pay = [];
-    if (doc.paymentMethod) pay.push('Mode de règlement : ' + doc.paymentMethod);
-    if (T.group === 'invoice' && doc.dueDate && doc.type !== 'avoir') pay.push('À régler avant le ' + NF.fdate(doc.dueDate));
-    if (s.showPayInfo !== false && (co.bank || co.iban)) pay.push('Banque : ' + [co.bank, co.iban].filter(Boolean).join(' — '));
-    if (s.showPayInfo !== false && co.mobileMoney) pay.push('Mobile Money : ' + co.mobileMoney);
-    const info = (pay.length && showPrices ? '<div><h4>Règlement</h4><p>' + esc(pay.join('\n')) + '</p></div>' : '<div></div>') +
-      (doc.notes ? '<div><h4>' + (doc.type === 'livraison' ? 'Conditions de livraison' : 'Informations') + '</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
-      (doc.terms ? '<div><h4>' + (doc.type === 'livraison' ? 'Réserves et mentions légales' : T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
+    if (doc.paymentMethod) pay.push(L('Mode de règlement : ') + doc.paymentMethod);
+    if (T.group === 'invoice' && doc.dueDate && doc.type !== 'avoir') pay.push(L('À régler avant le ') + NF.fdate(doc.dueDate));
+    if (s.showPayInfo !== false && (co.bank || co.iban)) pay.push(L('Banque : ') + [co.bank, co.iban].filter(Boolean).join(' — '));
+    if (s.showPayInfo !== false && co.mobileMoney) pay.push(L('Mobile Money : ') + co.mobileMoney);
+    const info = (pay.length && showPrices ? '<div><h4>' + L('Règlement') + '</h4><p>' + esc(pay.join('\n')) + '</p></div>' : '<div></div>') +
+      (doc.notes ? '<div><h4>' + L(doc.type === 'livraison' ? 'Conditions de livraison' : 'Informations') + '</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
+      (doc.terms ? '<div><h4>' + L(doc.type === 'livraison' ? 'Réserves et mentions légales' : T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
 
-    const stamp = doc.test ? '<div class="p-stamp test">Document test</div>' : st.key === 'paid' || (doc.type === 'recu' && doc.status !== 'cancelled') ? '<div class="p-stamp paid">' + esc(doc.type === 'recu' ? 'Payé' : st.label) + '</div>' : st.key === 'cancelled' ? '<div class="p-stamp cancel">' + esc(st.label) + '</div>' : '';
-    const legal = s.footer || [co.name, co.legalForm, co.capital && 'au capital de ' + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
+    const stamp = doc.test ? '<div class="p-stamp test">' + L('Document test') + '</div>' : st.key === 'paid' || (doc.type === 'recu' && doc.status !== 'cancelled') ? '<div class="p-stamp paid">' + esc(L(doc.type === 'recu' ? 'Payé' : st.label)) + '</div>' : st.key === 'cancelled' ? '<div class="p-stamp cancel">' + esc(L(st.label)) + '</div>' : '';
+    const legal = s.footer || [co.name, co.legalForm, co.capital && L('au capital de ') + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
     const coName = co.name || NF.state.account.name;
 
     return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
-      '<div class="p-title"><h2>' + esc(T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
-      '<div class="p-parties"><div class="p-box"><h4>' + (PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
-      '<div class="p-box client"><h4>' + (PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
-      (doc.subject ? '<p class="p-subject"><strong>Objet :</strong> ' + esc(doc.subject) + '</p>' : '') +
-      (src ? '<p class="p-ref">Réf. : ' + esc(NF.TYPES[src.type].label) + ' n° ' + esc(src.number) + ' du ' + NF.fdate(src.issueDate) + '</p>' : '') +
+      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
+      '<div class="p-parties"><div class="p-box"><h4>' + L(PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
+      '<div class="p-box client"><h4>' + L(PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
+      (doc.subject ? '<p class="p-subject"><strong>' + L('Objet :') + '</strong> ' + esc(doc.subject) + '</p>' : '') +
+      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(en ? (ENT[src.type] || EN[NF.TYPES[src.type].label] || NF.TYPES[src.type].label) : NF.TYPES[src.type].label) + (en ? ' no. ' : ' n° ') + esc(src.number) + (en ? ' of ' : ' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
       curNote + linesHtml + linkedHtml +
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
-      (doc.reverseCharge ? '<p class="p-rc"><strong>Autoliquidation</strong> : la taxe est due par le preneur.</p>' : '') +
+      (doc.reverseCharge ? '<p class="p-rc"><strong>' + L('Autoliquidation') + '</strong>' + L(' : la taxe est due par le preneur.') + '</p>' : '') +
       '<div class="p-info avoid-break">' + info + '</div>' +
-      (s.showSignature !== false && !doc.hideSignature && VISA[doc.type] ? '<div class="p-sign2 avoid-break">' + VISA[doc.type].map(v => '<div><h4>' + esc(v[0]) + '</h4>' + (v[1] ? '<p class="mention">(' + esc(v[1]) + ')</p>' : '') + '<p>Date : </p><p>Signature :</p></div>').join('') + '</div>' : '') +
+      (s.showSignature !== false && !doc.hideSignature && VISA[doc.type] ? '<div class="p-sign2 avoid-break">' + VISA[doc.type].map(v => '<div><h4>' + esc(L(v[0])) + '</h4>' + (v[1] ? '<p class="mention">(' + esc(L(v[1])) + ')</p>' : '') + '<p>' + L('Date : ') + '</p><p>' + L('Signature :') + '</p></div>').join('') + '</div>' : '') +
       '<div class="p-foot">' + esc(legal) + '</div></article>';
   };
 
@@ -3384,6 +3448,10 @@ window.NF = window.NF || {};
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
+      (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
+        return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
+          (deps.length ? NF.select('d-dept', 'Service émetteur', [['', '— Entreprise (par défaut) —'], ...deps.map(d => [d.id, d.name])], doc.departmentId || '', { attrs: 'title="Ses coordonnées remplacent celles de l\'entreprise sur ce document"' }) : '') +
+          (whs.length && NF.ACCOUNTING_TYPES.includes(doc.type) ? NF.select('d-wh', 'Entrepôt (sortie de stock)', whs.map(w => [w.id, w.name]), doc.warehouseId && whs.some(w => w.id === doc.warehouseId) ? doc.warehouseId : whs[0].id) : '') + '</div>'; })() +
       '<label class="check"><input type="checkbox" id="d-updateCo"> Mettre à jour la fiche de mon entreprise avec les informations du vendeur</label>' +
       '</div></details></section>';
 
@@ -3601,6 +3669,7 @@ window.NF = window.NF || {};
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
       doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
+      doc.lang = v['d-lang'] || 'fr'; if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];
@@ -4174,14 +4243,14 @@ window.NF = window.NF || {};
       '<div class="card"><div class="toolbar"><input type="search" id="pr-q" placeholder="Rechercher un produit ou une référence" value="' + esc(st.q) + '" aria-label="Rechercher un produit"></div><div id="pr-out"></div></div>', 'produits');
     const sold = {};
     NF.data.list('documents').forEach(d => { if (!NF.SALES_TYPES.includes(d.type) || d.status === 'cancelled') return; d.items.forEach(l => { if (l.productId) sold[l.productId] = (sold[l.productId] || 0) + NF.toNum(l.qty); }); });
-    const stock = NF.stockMap();
+    const stock = NF.stockMap(), stockT = NF.stockTable(), whList = NF.warehouses();
     const low = NF.data.list('products').filter(p => p.track && stock[p.id] <= NF.toNum(p.stockMin));
     if (low.length) $('.page-head').insertAdjacentHTML('afterend', '<div class="banner warn"><h3>Stock bas</h3><p>' + low.slice(0, 6).map(p => esc(p.name) + ' (' + NF.num(stock[p.id]) + ')').join(', ') + (low.length > 6 ? '…' : '') + '</p></div>');
     const draw = () => {
       const rows = NF.data.list('products').filter(p => NF.match(st.q, p.name, p.code, p.description)).sort((a, b) => a.name.localeCompare(b.name));
       NF.exportProvider = { sel: '#pr-list', rows: () => rows.map(p => ({ Nom: p.name, Référence: p.code || '', Type: p.kind === 'service' ? 'Service' : 'Produit', Unité: p.unit || '', Prix: NF.money(p.price, cur) })) };
       $('#pr-out').innerHTML = rows.length ? '<div class="ct-wrap"><table class="tbl stack ct-tbl" id="pr-list"><thead><tr><th class="chk"><input type="checkbox" id="pr-all" aria-label="Tout sélectionner"></th><th>Nom</th><th>Référence</th><th>Type</th><th>Unité</th><th class="num">Prix</th><th class="num">Vendus</th><th class="num">Stock</th><th class="act"></th></tr></thead><tbody>' +
-        rows.map(p => '<tr class="click" data-id="' + p.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(p.name) + '"></td><td><strong>' + esc(p.name) + '</strong>' + (p.demo ? ' <span class="badge demo">Démo</span>' : '') + (p.description ? '<br><small class="muted">' + esc(p.description) + '</small>' : '') + '</td><td>' + esc(p.code || '') + '</td><td>' + (p.kind === 'service' ? 'Service' : 'Produit') + '</td><td>' + esc(p.unit || '') + '</td><td class="num">' + NF.money(p.price, cur) + '</td><td class="num">' + (sold[p.id] ? NF.num(sold[p.id]) : '') + '</td><td class="num">' + (p.track ? '<strong' + (stock[p.id] <= NF.toNum(p.stockMin) ? ' style="color:var(--bad)"' : '') + '>' + NF.num(stock[p.id]) + '</strong>' : '') + '</td><td class="act">' + NF.rowMenu([{ act: 'edit', label: 'Modifier' }, { act: 'del', label: 'Supprimer', cls: 'danger' }]) + '</td></tr>').join('') +
+        rows.map(p => '<tr class="click" data-id="' + p.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(p.name) + '"></td><td><strong>' + esc(p.name) + '</strong>' + (p.demo ? ' <span class="badge demo">Démo</span>' : '') + (p.description ? '<br><small class="muted">' + esc(p.description) + '</small>' : '') + '</td><td>' + esc(p.code || '') + '</td><td>' + (p.kind === 'service' ? 'Service' : 'Produit') + '</td><td>' + esc(p.unit || '') + '</td><td class="num">' + NF.money(p.price, cur) + '</td><td class="num">' + (sold[p.id] ? NF.num(sold[p.id]) : '') + '</td><td class="num">' + (p.track ? '<strong' + (stock[p.id] <= NF.toNum(p.stockMin) ? ' style="color:var(--bad)"' : '') + '>' + NF.num(stock[p.id]) + '</strong>' + (whList.length > 1 ? '<br><small class="muted">' + whList.map(w => esc(w.name) + ' ' + NF.num(stockT[p.id]?.[w.id] || 0)).join(' · ') + '</small>' : '') : '') + '</td><td class="act">' + NF.rowMenu([{ act: 'edit', label: 'Modifier' }, { act: 'del', label: 'Supprimer', cls: 'danger' }]) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td></td><td colspan="7">Nombre : ' + rows.length + '</td></tr></tfoot></table></div>' : '<div class="empty"><p>' + (NF.data.list('products').length ? 'Aucun produit ne correspond.' : 'Votre catalogue est vide. Ajoutez vos produits et services pour les insérer en un clic dans vos factures.') + '</p><button class="btn pri" data-act="new">Ajouter un produit</button></div>';
     };
     draw();
@@ -4207,7 +4276,7 @@ window.NF = window.NF || {};
   NF.productForm = function (p) {
     const isNew = !p, s = NF.state.settings;
     p = p ? NF.clone(p) : { id: NF.uid(), name: '', code: '', kind: 'produit', unit: 'u', price: 0, vat: 0, description: '' };
-    const sym = NF.cur(s.currency).sym;
+    const sym = NF.cur(s.currency).sym, whs = NF.warehouses();
     NF.modal({
       title: isNew ? 'Nouveau produit ou service' : 'Modifier le produit',
       body: '<form id="pr-form" class="grid g2" novalidate>' +
@@ -4218,20 +4287,31 @@ window.NF = window.NF || {};
         NF.textarea('q-desc', 'Description (reprise sur les factures)', p.description, { cls: 'span-all', rows: 2 }) +
         '<label class="check span-all"><input type="checkbox" id="q-track"' + (p.track ? ' checked' : '') + '> Suivre le stock de ce produit</label>' +
         '<div class="span-all grid g2" id="q-stock" ' + (p.track ? '' : 'hidden') + '>' + NF.input('q-min', "Seuil d'alerte", p.stockMin ?? 0, { attrs: 'inputmode="decimal"' }) +
-        (isNew || !p.track ? NF.input('q-init', 'Stock actuel', 0, { attrs: 'inputmode="decimal"' }) : NF.input('q-adj', 'Ajuster le stock (entrée +, sortie −)', '', { attrs: 'inputmode="decimal" placeholder="ex. 20 ou -3"' }) + NF.input('q-adjnote', "Motif de l'ajustement", '', { ph: 'Réception fournisseur, casse, inventaire…' }) + '<p class="hint span-all">En stock actuellement : <strong id="q-cur"></strong></p>') + '</div>' +
+        (isNew || !p.track ? NF.input('q-init', 'Stock actuel', 0, { attrs: 'inputmode="decimal"' }) : NF.input('q-adj', 'Ajuster le stock (entrée +, sortie −)', '', { attrs: 'inputmode="decimal" placeholder="ex. 20 ou -3"' }) + NF.input('q-adjnote', "Motif de l'ajustement", '', { ph: 'Réception fournisseur, casse, inventaire…' }) + '<p class="hint span-all">En stock actuellement : <strong id="q-cur"></strong></p>') +
+          (whs.length ? NF.select('q-wh', 'Entrepôt concerné', whs.map(w => [w.id, w.name]), whs[0].id, { cls: 'span-all' }) : '') +
+          (whs.length > 1 && !isNew && p.track ? NF.select('q-to', 'Transférer vers (facultatif)', [['', '— Pas de transfert —'], ...whs.map(w => [w.id, w.name])], '') + NF.input('q-trf', 'Quantité à transférer', '', { attrs: 'inputmode="decimal"', ph: 'depuis l\'entrepôt ci-dessus' }) : '') +
+          (whs.length && !isNew && p.track ? '<div class="span-all" id="q-bywh"></div>' : '') + '</div>' +
         '<p class="err span-all" id="q-err"></p></form>',
       foot: (!isNew ? '<button class="btn danger" id="q-del" style="margin-right:auto">' + icon('trash') + 'Supprimer</button>' : '') + '<button class="btn" data-close>Annuler</button><button class="btn pri" id="q-ok">' + icon('check') + 'Enregistrer</button>',
       onOpen: el => {
         el.querySelector('#q-track').addEventListener('change', e => { el.querySelector('#q-stock').hidden = !e.target.checked; });
         const cur0 = el.querySelector('#q-cur'); if (cur0) cur0.textContent = NF.num(NF.stockMap()[p.id] ?? 0);
+        const byw = el.querySelector('#q-bywh');
+        if (byw) { const t = NF.stockTable()[p.id] || {}; byw.innerHTML = '<table class="tbl"><thead><tr><th>Entrepôt</th><th class="num">En stock</th></tr></thead><tbody>' + whs.map(w => '<tr><td>' + esc(w.name) + '</td><td class="num">' + NF.num(t[w.id] || 0) + '</td></tr>').join('') + '</tbody></table>'; }
 
         const save = async () => {
           const v = NF.formValues(el.querySelector('#pr-form'));
           if (!v['q-name'].trim()) { el.querySelector('#q-err').textContent = 'Le nom est obligatoire.'; return; }
           const track = !!v['q-track'];
           const adj = NF.toNum(v['q-adj']);
-          if (track && p.track && adj) (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: adj, note: v['q-adjnote'] || 'Ajustement' });
-          if (track && !p.track) p.moves = [{ id: NF.uid(), date: NF.today(), qty: NF.toNum(v['q-init']), note: 'Stock initial' }];
+          const wh = v['q-wh'] || '', trf = NF.toNum(v['q-trf']), to = v['q-to'] || '';
+          if (track && p.track && adj) (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: adj, note: v['q-adjnote'] || 'Ajustement', wh });
+          if (track && p.track && to && trf > 0) {
+            if (to === wh) { el.querySelector('#q-err').textContent = "Choisissez un entrepôt de destination différent de l'entrepôt concerné."; return; }
+            const nm = id => whs.find(w => w.id === id)?.name || '';
+            (p.moves = p.moves || []).push({ id: NF.uid(), date: NF.today(), qty: -trf, note: 'Transfert vers ' + nm(to), wh }, { id: NF.uid(), date: NF.today(), qty: trf, note: 'Transfert depuis ' + nm(wh), wh: to });
+          }
+          if (track && !p.track) p.moves = [{ id: NF.uid(), date: NF.today(), qty: NF.toNum(v['q-init']), note: 'Stock initial', wh }];
           Object.assign(p, { track, stockMin: NF.toNum(v['q-min']), name: v['q-name'].trim(), kind: v['q-kind'], code: v['q-code'], price: NF.toNum(v['q-price']), vat: 0, unit: v['q-unit'], description: v['q-desc'] });
           await NF.data.put('products', p);
           NF.closeModal(); NF.toast('Produit enregistré.', 'ok'); NF.route();
@@ -4480,11 +4560,30 @@ window.NF = window.NF || {};
   const zonesWith = tz => { const z = NF.zones(); return tz && !z.some(x => x[0] === tz) ? [...z, [tz, tz]] : z; };
   const GROUPS = [
     ['compte', 'Votre compte'], ['entreprise', 'Entreprise et logo'], ['options', 'Options par défaut'], ['impression', "Paramètres d'impression"],
-    ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['sauvegarde', 'Sauvegarde et import'],
+    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
   ];
   const TITLES = Object.fromEntries(GROUPS);
 
+  // Éditeurs et lecteurs : pas de paramètres, seulement leur accès et leur mot de passe
+  const myAccess = () => {
+    const acc = NF.state.account, role = NF.role();
+    NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(acc.memberName || acc.email) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur le compte « ' + esc(acc.name) + ' »</p>' +
+      '<p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres du compte sont réservés au propriétaire et aux administrateurs.') + '</p></div>' +
+      '<form class="card" id="pw-form" style="max-width:640px" novalidate><h2>Changer mon mot de passe</h2><div class="grid g2">' + NF.input('pw-old', 'Mot de passe actuel', '', { type: 'password' }) + '<span></span>' + NF.input('pw-new', 'Nouveau mot de passe (8 caractères minimum)', '', { type: 'password' }) + NF.input('pw-new2', 'Confirmer le nouveau mot de passe', '', { type: 'password' }) +
+      '</div><p class="err" id="pw-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('check') + 'Enregistrer</button><button type="button" class="btn" id="pw-out">Se déconnecter</button></div></form>', 'parametres');
+    $('#pw-out').addEventListener('click', () => NF.auth.logout());
+    $('#pw-form').addEventListener('submit', async e => {
+      e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#pw-err').textContent = m; };
+      if (!(await NF.auth.check(acc, v['pw-old']).catch(() => false))) return er('Le mot de passe actuel est incorrect.');
+      if (v['pw-new'].length < 8) return er('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      if (v['pw-new'] !== v['pw-new2']) return er('Les deux mots de passe ne correspondent pas.');
+      try { await NF.auth.changePassword(v['pw-new'], v['pw-old']); } catch (ex) { return er(ex.message || 'Échec.'); }
+      NF.toast('Mot de passe modifié.', 'ok'); e.target.reset(); er('');
+    });
+  };
+
   NF.views.settings = function (tab) {
+    if (!NF.can('settings')) return myAccess();
     const s = NF.clone(NF.state.settings), co = s.company, acc = NF.state.account;
     let body = '';
     const chk = (id, label, on, hint = '', extra = '') => '<label class="check opt"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (extra ? ' ' + extra : '') + '><span>' + label + (hint ? '<small class="muted">' + hint + '</small>' : '') + '</span></label>';
@@ -4495,9 +4594,9 @@ window.NF = window.NF || {};
       body = '<form id="set-form" novalidate>' +
         '<div class="card plan"><div><span class="muted small">Abonnement actuel</span><strong>Gratuit — toutes les fonctions sont incluses</strong></div><span class="badge ok">Actif</span></div>' +
         '<div class="card"><h2>Votre compte</h2><div class="grid g2">' +
-        '<div class="field"><label for="a-name">Nom du compte</label><input id="a-name" value="' + esc(acc.name) + '" maxlength="30" spellcheck="false"></div>' +
+        '<div class="field"><label for="a-name">Nom du compte</label><input id="a-name" value="' + esc(acc.name) + '" maxlength="30" spellcheck="false"' + (NF.can('owner') ? '' : ' readonly') + '></div>' +
         '<div class="field"><label for="a-url">Adresse du compte</label><div class="duo"><input id="a-url" readonly value="https://' + esc(acc.name) + '.' + esc(NF.APP_DOMAIN) + '"><button type="button" class="btn" id="a-change">Changer</button></div><small class="hint">Adresse indicative : elle sert d\'identifiant à votre compte.</small></div>' +
-        NF.input('a-email', 'Adresse e-mail du propriétaire', acc.email, { type: 'email', req: true }) +
+        NF.input('a-email', 'Adresse e-mail du propriétaire', acc.email, { type: 'email', req: true, attrs: NF.can('owner') ? '' : 'readonly' }) +
         NF.select('s-lang', 'Langue', [['fr', 'Français']], 'fr') +
         NF.select('s-market', "Pays d'activité", NF.marketList(), NF.marketCode()) +
         NF.select('s-timezone', 'Fuseau horaire', zonesWith(s.timezone || NF.market().tz), s.timezone || NF.market().tz) +
@@ -4554,6 +4653,7 @@ window.NF = window.NF || {};
         NF.input('s-paymentDays', 'Délai de paiement des factures (jours)', s.paymentDays, { type: 'number', attrs: 'min="0" max="365"' }) +
         NF.input('s-quoteDays', 'Durée de validité des devis (jours)', s.quoteDays, { type: 'number', attrs: 'min="0" max="365"' }) +
         NF.select('s-defaultMethod', 'Mode de règlement par défaut', [['', '— Ne pas afficher —'], ...NF.methodOptions(s.defaultMethod)], s.defaultMethod || '') +
+        NF.select('s-docLang', 'Langue des documents', NF.DOC_LANGS, s.docLang || 'fr') +
         '</div></div><div class="card"><h2>Textes par défaut</h2><div class="grid g2">' +
         NF.textarea('s-notes', 'Informations spécifiques', s.notes, { ph: 'Ex. : Merci pour votre confiance.' }) +
         NF.textarea('s-terms', 'Mention spécifique', s.terms, { ph: 'Ex. : Paiement à 30 jours. Tout retard entraîne des pénalités.' }) +
@@ -4617,6 +4717,34 @@ window.NF = window.NF || {};
         '<div class="toolbar"><button class="btn" data-act="demo"' + (NF.hasDemo() ? ' disabled' : '') + '>Charger la démonstration</button><button class="btn danger" data-act="demo-del"' + (NF.hasDemo() ? '' : ' disabled') + '>Supprimer la démonstration</button></div></div>';
     }
 
+    if (tab === 'organisation') {
+      const deps = s.departments || [], whs = s.warehouses || [];
+      const addr = d => [d.address, [d.postal, d.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      body = '<div class="card"><h2>Services émetteurs</h2><p class="muted small" style="margin-top:-6px">Une boutique, une agence ou un service qui émet ses propres documents (nom, adresse, téléphone et e-mail différents). Vous le choisissez dans « Plus d\'options » de chaque document ; les autres informations (identifiants fiscaux, banque, logo) restent celles de l\'entreprise.</p>' +
+        (deps.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>Adresse</th><th>Contact</th><th></th></tr></thead><tbody>' + deps.map(d => '<tr><td><strong>' + esc(d.name) + '</strong></td><td>' + esc(addr(d)) + '</td><td>' + esc([d.phone, d.email].filter(Boolean).join(' · ')) + '</td><td class="act"><button type="button" class="btn sm" data-act="dep-edit" data-id="' + d.id + '">Modifier</button> <button type="button" class="btn sm danger" data-act="dep-del" data-id="' + d.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun service : tous les documents portent les coordonnées de l\'entreprise.</p>') +
+        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="dep-new">' + icon('plus') + 'Ajouter un service</button></div></div>' +
+        '<div class="card"><h2>Entrepôts</h2><p class="muted small" style="margin-top:-6px">Plusieurs lieux de stockage. Chaque vente (facture, acompte, solde, avoir) sort du stock de l\'entrepôt choisi sur le document ; les entrées, ajustements et transferts se font dans la fiche du produit. Le premier entrepôt reçoit le stock déjà saisi.</p>' +
+        (whs.length ? '<table class="tbl"><thead><tr><th>Nom</th><th></th></tr></thead><tbody>' + whs.map((w, i) => '<tr><td><strong>' + esc(w.name) + '</strong>' + (i === 0 ? ' <span class="badge">Principal</span>' : '') + '</td><td class="act"><button type="button" class="btn sm" data-act="wh-edit" data-id="' + w.id + '">Renommer</button> <button type="button" class="btn sm danger" data-act="wh-del" data-id="' + w.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun entrepôt : le stock de chaque produit est global.</p>') +
+        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="wh-new">' + icon('plus') + 'Ajouter un entrepôt</button></div></div>';
+    }
+    if (tab === 'equipe') {
+      if (NF.backend.mode !== 'server') {
+        body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
+      } else {
+        const owner = NF.can('owner');
+        body = '<div class="card"><h2>Collaborateurs</h2><div id="team-list" class="muted">Chargement…</div></div>' +
+          '<form class="card" id="team-form" novalidate><h2>Ajouter un collaborateur</h2><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
+          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
+          NF.select('t-role', 'Rôle', [['viewer', 'Lecteur'], ['editor', 'Éditeur'], ...(owner ? [['admin', 'Administrateur']] : [])], 'editor') + '</div>' +
+          '<p class="err" id="team-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>' +
+          '<div class="card"><h2>Les rôles</h2><table class="tbl"><thead><tr><th>Rôle</th><th>Peut faire</th></tr></thead><tbody>' +
+          '<tr><td><strong>Propriétaire</strong></td><td>Tout, y compris le nom du compte, l\'adresse e-mail du compte et sa suppression.</td></tr>' +
+          '<tr><td><strong>Administrateur</strong></td><td>Tout sauf le compte lui-même : paramètres, équipe (éditeurs et lecteurs), données.</td></tr>' +
+          '<tr><td><strong>Éditeur</strong></td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits et dépenses. Pas de paramètres.</td></tr>' +
+          '<tr><td><strong>Lecteur</strong></td><td>Consulter uniquement : aucune modification, aucun envoi.</td></tr></tbody></table></div>';
+      }
+    }
+
     NF.render('<div class="set-layout"><aside class="set-nav" aria-label="Paramètres"><h2>Paramètres</h2><nav>' +
       GROUPS.map(([k, l]) => '<a href="#parametres-' + k + '" class="' + (k === tab ? 'on' : '') + '">' + esc(l) + '</a>').join('') + '</nav></aside>' +
       '<section class="set-main"><div class="page-head"><h1>' + esc(TITLES[tab]) + '</h1></div><div class="stack-gap">' + body + '</div></section></div>', 'parametres');
@@ -4641,6 +4769,107 @@ window.NF = window.NF || {};
       if ('s-footer' in v) o.footer = v['s-footer'];
       return o;
     };
+
+    if (tab === 'organisation') {
+      const persist = async msg => { await NF.data.saveSettings(s); NF.toast(msg, 'ok'); NF.route(); };
+      const depModal = d => {
+        const isNew = !d; d = d ? { ...d } : { id: NF.uid(), name: '', address: '', postal: '', city: '', phone: '', email: '' };
+        NF.modal({ title: isNew ? 'Nouveau service émetteur' : 'Modifier le service',
+          body: '<form id="dep-form" class="grid g2" novalidate>' + NF.input('dp-name', 'Nom du service ou de la boutique', d.name, { req: true, cls: 'span-all' }) + NF.input('dp-address', 'Adresse', d.address, { cls: 'span-all' }) +
+            NF.input('dp-postal', 'Code postal', d.postal) + NF.input('dp-city', 'Ville', d.city) + NF.input('dp-phone', 'Téléphone', d.phone) + NF.input('dp-email', 'E-mail', d.email, { type: 'email' }) + '<p class="err span-all" id="dp-err"></p></form>',
+          foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="dp-ok">' + icon('check') + 'Enregistrer</button>',
+          onOpen: el => {
+            const ok = async () => {
+              const v = NF.formValues(el.querySelector('#dep-form'));
+              if (!v['dp-name'].trim()) { el.querySelector('#dp-err').textContent = 'Le nom est obligatoire.'; return; }
+              if (v['dp-email'] && !NF.validEmail(v['dp-email'])) { el.querySelector('#dp-err').textContent = "L'adresse e-mail n'est pas valide."; return; }
+              Object.assign(d, { name: v['dp-name'].trim(), address: v['dp-address'].trim(), postal: v['dp-postal'].trim(), city: v['dp-city'].trim(), phone: v['dp-phone'].trim(), email: v['dp-email'].trim() });
+              s.departments = isNew ? [...(s.departments || []), d] : s.departments.map(x => x.id === d.id ? d : x);
+              NF.closeModal(); await persist('Service enregistré.');
+            };
+            el.querySelector('#dp-ok').addEventListener('click', ok); el.querySelector('#dep-form').addEventListener('submit', e => { e.preventDefault(); ok(); });
+          } });
+      };
+      const whModal = w => {
+        const isNew = !w; w = w ? { ...w } : { id: NF.uid(), name: '' };
+        NF.modal({ title: isNew ? 'Nouvel entrepôt' : "Renommer l'entrepôt", body: '<form id="wh-form" novalidate>' + NF.input('wh-name', "Nom de l'entrepôt", w.name, { req: true, ph: 'Ex. : Dépôt Abidjan' }) + '<p class="err" id="wh-err"></p></form>',
+          foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="wh-ok">' + icon('check') + 'Enregistrer</button>',
+          onOpen: el => {
+            const ok = async () => {
+              const name = NF.formValues(el.querySelector('#wh-form'))['wh-name'].trim();
+              if (!name) { el.querySelector('#wh-err').textContent = 'Le nom est obligatoire.'; return; }
+              w.name = name; s.warehouses = isNew ? [...(s.warehouses || []), w] : s.warehouses.map(x => x.id === w.id ? w : x);
+              NF.closeModal(); await persist('Entrepôt enregistré.');
+            };
+            el.querySelector('#wh-ok').addEventListener('click', ok); el.querySelector('#wh-form').addEventListener('submit', e => { e.preventDefault(); ok(); });
+          } });
+      };
+      NF.root.addEventListener('click', async e => {
+        const a = e.target.closest('[data-act]'); if (!a) return;
+        const act = a.dataset.act, id = a.dataset.id;
+        if (act === 'dep-new') depModal();
+        else if (act === 'dep-edit') depModal((s.departments || []).find(x => x.id === id));
+        else if (act === 'dep-del') {
+          if (!(await NF.confirm('Supprimer le service', 'Les documents déjà créés avec ce service reprendront les coordonnées de l\'entreprise.', { ok: 'Supprimer', danger: true }))) return;
+          s.departments = s.departments.filter(x => x.id !== id); await persist('Service supprimé.');
+        } else if (act === 'wh-new') whModal();
+        else if (act === 'wh-edit') whModal((s.warehouses || []).find(x => x.id === id));
+        else if (act === 'wh-del') {
+          const rest = s.warehouses.filter(x => x.id !== id);
+          if (!(await NF.confirm("Supprimer l'entrepôt", rest.length ? 'Son stock est rattaché à « ' + rest[0].name + ' » (premier entrepôt restant).' : 'Plus aucun entrepôt : le stock de chaque produit redevient global (somme de tous les mouvements).', { ok: 'Supprimer', danger: true }))) return;
+          s.warehouses = rest; await persist('Entrepôt supprimé.');
+        }
+      });
+    }
+    if (tab === 'equipe' && NF.backend.mode === 'server') {
+      const box = $('#team-list'), owner = NF.can('owner');
+      let members = [];
+      const draw = () => {
+        box.innerHTML = members.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th></th></tr></thead><tbody>' + members.map(m => {
+          const locked = m.role === 'admin' && !owner;
+          return '<tr><td><strong>' + esc(m.name) + '</strong></td><td>' + esc(m.email) + '</td><td><select data-role="' + m.id + '" aria-label="Rôle de ' + esc(m.name) + '"' + (locked ? ' disabled' : '') + '>' +
+            ['viewer', 'editor', 'admin'].filter(r => r !== 'admin' || owner || m.role === 'admin').map(r => '<option value="' + r + '"' + (r === m.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select></td>' +
+            '<td class="act">' + (locked ? '' : '<button type="button" class="btn sm" data-pw="' + m.id + '">Mot de passe</button> <button type="button" class="btn sm danger" data-rm="' + m.id + '">Retirer</button>') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Aucun collaborateur pour l\'instant : vous êtes seul sur ce compte.</p>';
+      };
+      const load = async () => { try { members = await NF.backend.members.list(); draw(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger l\'équipe.'; } };
+      load();
+      $('#team-form').addEventListener('submit', async e => {
+        e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#team-err').textContent = m; };
+        if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
+        if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
+        if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
+        try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
+        er(''); e.target.reset(); NF.toast('Collaborateur ajouté.', 'ok'); load();
+      });
+      box.addEventListener('change', async e => {
+        const sel = e.target.closest('[data-role]'); if (!sel) return;
+        try { await NF.backend.members.update(sel.dataset.role, { role: sel.value }); NF.toast('Rôle modifié.', 'ok'); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
+        load();
+      });
+      box.addEventListener('click', async e => {
+        const pw = e.target.closest('[data-pw]'), rm = e.target.closest('[data-rm]');
+        if (rm) {
+          const m = members.find(x => x.id === rm.dataset.rm);
+          if (!(await NF.confirm('Retirer le collaborateur', m.name + ' ne pourra plus se connecter ; ses documents restent dans le compte.', { ok: 'Retirer', danger: true }))) return;
+          try { await NF.backend.members.remove(m.id); NF.toast('Collaborateur retiré.', 'ok'); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
+          load();
+        }
+        if (pw) {
+          const m = members.find(x => x.id === pw.dataset.pw);
+          NF.modal({ title: 'Nouveau mot de passe — ' + m.name, body: '<form id="pw2-form" novalidate>' + NF.input('pw2', 'Nouveau mot de passe (8 caractères minimum)', '', { attrs: 'autocomplete="off"' }) + '<p class="err" id="pw2-err"></p><small class="hint">Ses connexions en cours seront fermées.</small></form>',
+            foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="pw2-ok">' + icon('check') + 'Enregistrer</button>',
+            onOpen: el => {
+              const ok = async () => {
+                const v = el.querySelector('#pw2').value;
+                if (v.length < 8) { el.querySelector('#pw2-err').textContent = 'Au moins 8 caractères.'; return; }
+                try { await NF.backend.members.update(m.id, { password: v }); } catch (ex) { el.querySelector('#pw2-err').textContent = ex.message || 'Échec.'; return; }
+                NF.closeModal(); NF.toast('Mot de passe modifié.', 'ok');
+              };
+              el.querySelector('#pw2-ok').addEventListener('click', ok); el.querySelector('#pw2-form').addEventListener('submit', ev => { ev.preventDefault(); ok(); });
+            } });
+        }
+      });
+    }
 
     if (tab === 'compte') {
       const nm = $('#a-name');
@@ -4670,7 +4899,7 @@ window.NF = window.NF || {};
           if (v['a-new'] !== v['a-new2']) return err('Les deux nouveaux mots de passe ne correspondent pas.');
         }
         try {
-          await NF.auth.updateAccount({ name, email });
+          if (NF.can('owner')) await NF.auth.updateAccount({ name, email });
           if (wantsPw) await NF.auth.changePassword(v['a-new'], v['a-old']);
         } catch (ex) { return err(ex.message || "L'enregistrement du compte a échoué."); }
         const oldM = NF.market(), newM = NF.market(v['s-market']);
@@ -4717,7 +4946,7 @@ window.NF = window.NF || {};
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const v = NF.formValues(form);
-        Object.assign(s, { paymentDays: Math.max(0, parseInt(v['s-paymentDays'], 10) || 0), quoteDays: Math.max(0, parseInt(v['s-quoteDays'], 10) || 0), defaultMethod: v['s-defaultMethod'], notes: v['s-notes'], terms: v['s-terms'] });
+        Object.assign(s, { docLang: v['s-docLang'] || 'fr', paymentDays: Math.max(0, parseInt(v['s-paymentDays'], 10) || 0), quoteDays: Math.max(0, parseInt(v['s-quoteDays'], 10) || 0), defaultMethod: v['s-defaultMethod'], notes: v['s-notes'], terms: v['s-terms'] });
         await save(s);
       });
     }
@@ -5282,7 +5511,7 @@ window.NF = window.NF || {};
   const NF = window.NF, esc = NF.esc;
 
   NF.ticketParts = function (doc, mm = 80) {
-    const s = NF.state.settings, co = { ...s.company, ...(doc.seller || {}) }, cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
+    const s = NF.state.settings, co = NF.docSeller(doc, s), cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
     const cur = doc.currency || s.currency, t = doc.totals || NF.calc(doc), dec = NF.cur(cur).dec;
     const m = n => NF.money(n, cur);
     const narrow = mm <= 58;
@@ -5418,6 +5647,20 @@ window.NF = window.NF || {};
     ['listes', 'Gestion', 'Rechercher, filtrer, agir en groupe', 'Recherche, filtres de période et actions groupées sur les listes.',
       ul(['<strong>Recherche</strong> : la barre en haut cherche dans les documents, contacts, produits et dépenses (numéro, nom, e-mail, téléphone…).', '<strong>Filtres</strong> : à gauche des listes de documents (type, période, état).', '<strong>Actions groupées</strong> : cochez des lignes (la case d\'en-tête les coche toutes). Une barre apparaît en bas avec « Exporter en CSV », « Supprimer » (avec confirmation) et « Annuler ».', '<strong>Menu engrenage</strong> de chaque ligne : afficher, modifier, télécharger le PDF, supprimer.']), [["recherche", "Résultats de la recherche : documents, contacts, produits et dépenses."], ["actions-groupees", "Actions groupées : la barre apparaît dès que des lignes sont cochées."]]],
 
+    ['langues', 'Ventes', 'Documents en anglais', "Choisir la langue d'un document ou de tous vos nouveaux documents.",
+      '<p>Chaque facture, devis ou autre document peut être émis <strong>en français</strong> ou <strong>en anglais</strong>, par exemple pour un client étranger.</p>' +
+      '<h2>Pour un document</h2><ol class="d-steps"><li>Ouvrez le document en modification.</li><li>Dans « Plus d\'options », choisissez <strong>Langue du document</strong> : English.</li><li>Enregistrez : le titre (Invoice, Quote…), les en-têtes du tableau, les totaux et les mentions passent en anglais.</li></ol>' +
+      '<h2>Pour tous les nouveaux documents</h2><p>Mon compte → Options par défaut → <strong>Langue des documents</strong>.</p>' +
+      '<div class="d-tip"><strong>À savoir</strong> Seuls les libellés fixes sont traduits. Ce que vous saisissez (noms de produits, descriptions, notes) reste tel quel. Le « montant en lettres » est en français : il est masqué sur les documents en anglais.</div>', []],
+    ['organisation', 'Gestion', 'Services et entrepôts', "Plusieurs boutiques ou agences, plusieurs lieux de stockage.",
+      '<h2>Services émetteurs</h2><p>Mon compte → <strong>Services et entrepôts</strong> → Ajouter un service. Chaque service a son nom, son adresse, son téléphone et son e-mail. Dans un document, « Plus d\'options » → <strong>Service émetteur</strong> remplace les coordonnées de l\'entreprise ; les identifiants fiscaux, la banque et le logo restent ceux de l\'entreprise.</p>' +
+      '<h2>Entrepôts</h2><ul><li>Ajoutez vos entrepôts au même endroit. Le <strong>premier</strong> reçoit le stock déjà saisi.</li><li>Dans une facture (ou acompte, solde, avoir), « Plus d\'options » → <strong>Entrepôt</strong> choisit d\'où sort la marchandise.</li><li>Dans la fiche d\'un produit suivi, choisissez l\'entrepôt pour une entrée ou un ajustement, ou faites un <strong>transfert</strong> d\'un entrepôt à l\'autre.</li><li>La liste des produits affiche le total et le détail par entrepôt.</li></ul>' +
+      '<div class="d-tip"><strong>Astuce</strong> Si vous supprimez un entrepôt, son stock est rattaché au premier entrepôt restant.</div>', []],
+    ['equipe', 'Compte', 'Équipe et droits', "Inviter des collaborateurs avec un rôle (serveur uniquement).",
+      '<p>Plusieurs personnes peuvent travailler sur le même compte, chacune avec son adresse e-mail et son mot de passe. Cette fonction demande le <strong>serveur</strong> de l\'application ; avec le fichier seul ou l\'artifact, les données ne sont accessibles qu\'à vous.</p>' +
+      '<h2>Ajouter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
+      '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
+      '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>', []],
     ['sauvegarde', 'Compte', 'Sauvegarde et données', 'Exporter, restaurer et comprendre où sont stockées vos données.',
       '<p><strong>Mon compte → Sauvegarde</strong> permet de télécharger une copie complète de vos données (fichier JSON) et de la restaurer ailleurs.</p>' +
       ul(['Selon la version, les données sont enregistrées <strong>dans votre navigateur</strong>, sur un serveur ou dans un espace privé : le pied de page l\'indique.', 'Quand les données sont dans le navigateur, effacer les données du site les supprime : faites une sauvegarde régulière.', 'La démonstration se supprime séparément (« Supprimer la démonstration »).']), [["sauvegarde", "Sauvegarde : télécharger ou restaurer une copie de vos données."]]],
@@ -5476,7 +5719,8 @@ window.NF = window.NF || {};
   };
   NF.render = function (html, active, opts = {}) {
     const r = freshRoot();
-    r.innerHTML = NF.navbar(active) + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
+    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : '';
+    r.innerHTML = NF.navbar(active) + ro + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
     NF.bindNavbar(r);
     afterRender();
   };
@@ -5540,7 +5784,7 @@ window.NF = window.NF || {};
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
     [/^rapports(?:-(ventes|clients|produits|impayes|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
-    [/^parametres(?:-(compte|entreprise|options|documents|impression|numerotation|email|relances|formats|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
+    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],
     [/^documentation(?:-([a-z0-9-]+))?$/, m => NF.views.docs(m[1])],

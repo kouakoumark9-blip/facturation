@@ -214,10 +214,20 @@
   /* ---------- Accès aux données de la session ouverte ---------- */
   NF.state = null; // { account, settings, documents, contacts, products, expenses }
 
+  // Droits de la personne connectée (serveur : propriétaire, administrateur, éditeur, lecteur ; ailleurs : toujours propriétaire)
+  NF.ROLE_LABELS = { owner: 'Propriétaire', admin: 'Administrateur', editor: 'Éditeur', viewer: 'Lecteur' };
+  NF.role = () => NF.state?.account?.role || 'owner';
+  NF.can = what => { const r = NF.role(); return what === 'write' ? r !== 'viewer' : what === 'settings' ? r === 'owner' || r === 'admin' : what === 'owner' ? r === 'owner' : true; };
+  const need = what => {
+    if (NF.can(what)) return;
+    NF.toast(what === 'write' ? 'Accès en lecture seule : vous ne pouvez pas modifier les données.' : 'Seuls le propriétaire et les administrateurs peuvent modifier les paramètres.', 'bad');
+    throw Object.assign(new Error('forbidden'), { code: 'forbidden' });
+  };
   NF.data = {
     list(col) { return Object.values(NF.state?.[col] || {}); },
     get(col, id) { return NF.state?.[col]?.[id] || null; },
     async put(col, obj) {
+      need('write');
       obj.updatedAt = Date.now();
       if (!obj.createdAt) obj.createdAt = obj.updatedAt;
       NF.state[col][obj.id] = obj;
@@ -225,13 +235,14 @@
       return obj;
     },
     async putMany(col, objs) {
+      need('write');
       const now = Date.now();
       objs.forEach(o => { o.updatedAt = now; o.createdAt = o.createdAt || now; NF.state[col][o.id] = o; });
       await NF.backend.putMany(col, objs);
     },
-    async remove(col, id) { delete NF.state[col][id]; await NF.backend.del(col, id); },
-    async removeMany(col, ids) { ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
-    async saveSettings(s) { NF.state.settings = s; await NF.backend.saveSettings(s); },
+    async remove(col, id) { need('write'); delete NF.state[col][id]; await NF.backend.del(col, id); },
+    async removeMany(col, ids) { need('write'); ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
+    async saveSettings(s) { need('settings'); NF.state.settings = s; await NF.backend.saveSettings(s); },
   };
 
   // Modification reçue d'un autre appareil (mode Claude)

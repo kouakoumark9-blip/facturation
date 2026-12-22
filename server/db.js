@@ -18,6 +18,10 @@ const openDb = dataDir => {
     token TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS members (
+    id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, pass TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS settings (
     account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, json TEXT NOT NULL
   );
@@ -27,6 +31,8 @@ const openDb = dataDir => {
     PRIMARY KEY (account_id, col, id)
   );
 `);
+  // Bases créées avant les membres d'équipe : ajoute la colonne member_id aux sessions
+  if (!db.prepare('PRAGMA table_info(sessions)').all().some(c => c.name === 'member_id')) db.exec('ALTER TABLE sessions ADD COLUMN member_id TEXT');
   db.exec('PRAGMA busy_timeout = 5000');
   return db;
 };
