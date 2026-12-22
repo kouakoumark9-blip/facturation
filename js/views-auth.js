@@ -50,7 +50,7 @@
     const p = NF.pendingSignup || {};
     NF.renderBare('<div class="auth">' + logo() +
       '<form class="auth-card" id="f-signup" novalidate><div class="auth-body">' +
-      '<h1>INSCRIPTION</h1><p class="lead">Indiquez votre adresse e-mail et choisissez un mot de passe</p>' +
+      '<h1>Créer mon compte</h1><p class="lead">Indiquez votre adresse e-mail et choisissez un mot de passe.</p>' +
       NF.input('su-email', 'Adresse e-mail', p.email || '', { type: 'email', req: true, ph: 'Adresse e-mail', attrs: 'autocomplete="email"' }) +
       NF.input('su-email2', "Confirmer l'adresse e-mail", p.email || '', { type: 'email', req: true, ph: 'Adresse e-mail', attrs: 'autocomplete="email"' }) +
       '<div class="field"><label for="su-pass">Mot de passe <b>*</b></label><div class="pw"><input id="su-pass" type="password" placeholder="Mot de passe" autocomplete="new-password" required minlength="8"><button type="button" aria-label="Afficher le mot de passe">' + icon('eye') + '</button></div><small class="hint">8 caractères minimum</small></div>' +
@@ -60,7 +60,7 @@
       '<p class="legal">En utilisant ce logiciel, vous acceptez les <a href="#" data-legal="cgu">Conditions générales d\'utilisation</a> de Nosfacture, dont la <a href="#" data-legal="privacy">Politique de confidentialité</a>, et autorisez le traitement de vos données à caractère personnel.</p>' +
       '<p class="err" id="su-err" role="alert"></p>' +
       '</div><div class="auth-foot"><button class="btn pri" type="submit">S\'INSCRIRE</button></div></form>' +
-      '<p class="auth-links"><a href="#connexion">Se connecter</a> si vous possédez déjà un compte | Ajouter un <button type="button" class="linklike" id="ref-toggle">code de parrainage</button></p>' +
+      '<p class="auth-links"><a href="#connexion">Se connecter</a> si vous avez déjà un compte · <button type="button" class="linklike" id="ref-toggle">J\'ai un code de parrainage</button></p>' +
       storageNote() +
       '<section class="auth-info"><h2>Inscription en ligne 100 % gratuite</h2>' +
       '<p>Créez votre compte en une minute et commencez à facturer : factures, devis, proformas, reçus et bons de livraison dans la devise de votre pays (Franc CFA, dirham, dinar, franc guinéen ou congolais…), avec le montant en lettres et le suivi des paiements en espèces, virement ou Mobile Money.</p>' +

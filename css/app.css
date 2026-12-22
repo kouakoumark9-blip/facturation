@@ -1060,3 +1060,8 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .badge{white-space:nowrap}
 .badge.demo{font-size:11px;padding:2px 8px;letter-spacing:.02em;vertical-align:middle}
 .ct-tbl td strong+.badge.demo,.ct-tbl td .ref+.badge.demo{margin-left:6px}
+
+/* Finitions — inscription */
+.auth-body .lead{font-weight:400;color:var(--muted);font-size:15px}
+.auth-links{line-height:1.7}
+.auth-foot .btn{text-transform:none;letter-spacing:0;font-size:16px}
