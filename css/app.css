@@ -1212,9 +1212,15 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 #team-list select{min-height:36px}
 
 /* Pastille d'état du document */
-.docbar .statebtn.st-paid{background:#3f7d20;border-color:#3f7d20;color:#fff}
-.docbar .statebtn.st-partial{background:#0b6b8a;border-color:#0b6b8a;color:#fff}
-.docbar .statebtn.st-overdue{background:#b3261e;border-color:#b3261e;color:#fff}
-.docbar .statebtn.st-sent{background:#e6f1f4;border-color:#9fc4d1;color:#0b5670}
-.docbar .statebtn.st-cancelled{background:#eceff1;color:#5b6a71}
+.tbl .statebtn{border-radius:999px;padding:2px 10px}
+.tbl .statebtn.st-paid,.tbl .statebtn.st-partial,.tbl .statebtn.st-overdue,.tbl .statebtn.st-sent,.tbl .statebtn.st-cancelled{}
+.docbar .statebtn.st-paid,.tbl .statebtn.st-paid{background:#3f7d20;border-color:#3f7d20;color:#fff}
+.docbar .statebtn.st-partial,.tbl .statebtn.st-partial{background:#0b6b8a;border-color:#0b6b8a;color:#fff}
+.docbar .statebtn.st-overdue,.tbl .statebtn.st-overdue{background:#b3261e;border-color:#b3261e;color:#fff}
+.docbar .statebtn.st-sent,.tbl .statebtn.st-sent{background:#e6f1f4;border-color:#9fc4d1;color:#0b5670}
+.docbar .statebtn.st-cancelled,.tbl .statebtn.st-cancelled{background:#eceff1;color:#5b6a71}
 @media(max-width:700px){.docbar .dd:has(.statebtn){grid-column:1/-1}.docbar .dd:has(.statebtn) .statebtn{width:100%;justify-content:center;margin-left:0}}
+@media(min-width:861px){.ct-tbl td.prodcell{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct-tbl .statebtn{white-space:nowrap}}
+/* Liste des documents : colonnes plus serrées pour que toutes tiennent à l'écran */
+@media(min-width:861px){.ct-tbl#doc-list th,.ct-tbl#doc-list td{padding-left:6px;padding-right:6px;font-size:13px}.ct-tbl#doc-list td.num,.ct-tbl#doc-list th.num{white-space:nowrap}.ct-tbl#doc-list td.prodcell{max-width:120px}.ct-tbl#doc-list .nowrap{white-space:nowrap}.ct-wrap:has(#doc-list){overflow-x:auto}}
+@media(min-width:861px){.ct-wrap:has(#doc-list .dd.open){padding-bottom:230px;transition:none}}

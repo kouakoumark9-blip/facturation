@@ -110,7 +110,9 @@
   const PERIODS = [['today', "Aujourd'hui"], ['7d', '7 derniers jours'], ['12m', '12 derniers mois'], ['month', 'Ce mois'], ['30d', '30 derniers jours'], ['lastmonth', 'Le mois dernier'], ['calyear', 'Cette année'], ['lastcalyear', "L'année dernière"],
     ['quarter', 'Ce trimestre'], ['lastquarter', 'Le trimestre dernier'], ['year', 'Exercice comptable'], ['all', 'Tous'], ['custom', 'Autre…']];
   const DATE_FIELDS = [['issueDate', 'Date de création'], ['paymentDate', 'Date de paiement'], ['saleDate', 'Date additionnelle'], ['dueDate', "Date d'échéance"]];
-  const COLS = [['type', 'Type'], ['client', 'Client'], ['date', 'Date de création'], ['due', 'Échéance'], ['ttc', 'Total'], ['rest', 'Reste à payer'], ['status', 'État'], ['method', 'Mode de règlement']];
+  const COLS = [['type', 'Type'], ['ht', 'Total HT'], ['ttc', 'Total TTC'], ['client', 'Client'], ['date', 'Date de création'], ['paydate', 'Date de paiement'], ['product', 'Produit'], ['due', 'Échéance'], ['rest', 'Reste à payer'], ['status', 'État (menu modifiable)'], ['invoiced', 'Facturé'], ['method', 'Mode de règlement']];
+  // États proposés dans le menu d'une ligne (comme sur la page du document)
+  const stateItems = d => { const g = NF.TYPES[d.type].group; return (g === 'quote' ? [...Object.entries(NF.QUOTE_STATUSES).filter(([k]) => k !== 'invoiced'), ['cancelled', 'Annulé']] : g === 'invoice' ? [['issued', 'Créé'], ['paid', d.type === 'avoir' ? 'Remboursé' : 'Payé'], ['partial', d.type === 'avoir' ? 'Remboursé en partie' : 'Payé en partie'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']] : [['issued', 'Créé'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']]).map(([k, l]) => ({ act: 'rst-' + k, label: l })); };
   const defaultFilters = () => ({ q: '', adv: false, type: '', period: '12m', dateField: 'issueDate', status: '', method: '', currency: '', client: '', nature: '', test: '', min: '', max: '', from: '', to: '', more: false, sort: 'date', dir: -1, limit: 100 });
   NF.periodRange = function (p, from, to) {
     const t = NF.today(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1;
@@ -285,17 +287,22 @@
     const mixed = scopeTypes(scope).length > 1 && on('type');
     const th = (k, label, cls = '') => '<th class="' + cls + '"><button class="linklike" style="color:inherit;text-decoration:none;font-weight:700" data-sort="' + k + '">' + label + (f.sort === k ? (f.dir > 0 ? ' ↑' : ' ↓') : '') + '</button></th>';
     const shown = rows.slice(0, f.limit);
+    const invoicedIds = new Set(NF.data.list('documents').filter(x => x.sourceId && NF.TYPES[x.type]?.group === 'invoice').map(x => x.sourceId));
+    const prodOf = d => { const it = (d.items || []).filter(l => !l.kind && l.name); return it.length ? it[0].name.split('\n')[0].slice(0, 60) + (it.length > 1 ? ' (+' + (it.length - 1) + ')' : '') : ''; };
     out.innerHTML = '<div class="sum-row"><span><strong>' + rows.length + '</strong> document' + (rows.length > 1 ? 's' : '') + '</span>' + sums + '</div>' +
-      '<div class="ct-wrap"><table class="tbl stack ct-tbl" id="doc-list"><thead><tr><th class="chk"><input type="checkbox" id="doc-all" aria-label="Tout sélectionner"></th>' + th('number', 'N°') + (mixed ? '<th>Type</th>' : '') + (on('client') ? th('client', 'Client') : '') + (on('date') ? th('date', 'Date') : '') + (on('due') ? th('due', 'Échéance') : '') +
-      (on('ttc') ? th('total', 'Total', 'num') : '') + (on('rest') ? '<th class="num">Reste</th>' : '') + (on('status') ? '<th>État</th>' : '') + (on('method') ? '<th>Règlement</th>' : '') +
+      '<div class="ct-wrap"><table class="tbl stack ct-tbl" id="doc-list"><thead><tr><th class="chk"><input type="checkbox" id="doc-all" aria-label="Tout sélectionner"></th>' + th('number', 'N°') + (mixed ? '<th>Type</th>' : '') + (on('ht') ? th('ht', 'Total HT', 'num') : '') + (on('ttc') ? th('total', 'Total TTC', 'num') : '') + (on('client') ? th('client', 'Client') : '') + (on('date') ? th('date', 'Date de création') : '') + (on('paydate') ? '<th>Date de paiement</th>' : '') + (on('product') ? '<th>Produit</th>' : '') + (on('due') ? th('due', 'Échéance') : '') +
+      (on('rest') ? '<th class="num">Reste</th>' : '') + (on('status') ? '<th>État</th>' : '') + (on('invoiced') ? '<th>Facturé</th>' : '') + (on('method') ? '<th>Règlement</th>' : '') +
       '<th class="act"></th></tr></thead><tbody>' +
       shown.map(d => {
         const t = docTotals(d), st = NF.docStatus(d), sign = d.type === 'avoir' ? '−' : '';
         return '<tr class="click" data-id="' + d.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(d.number) + '"></td><td><a class="ref" href="#document-' + d.id + '">' + esc(d.number) + '</a>' + (d.demo ? ' <span class="badge demo">Démo</span>' : '') + (d.test ? ' <span class="badge">Test</span>' : '') + '</td>' +
           (mixed ? '<td>' + esc(NF.TYPES[d.type].label) + '</td>' : '') +
-          (on('client') ? '<td>' + esc(d.client?.name || '—') + '</td>' : '') + (on('date') ? '<td class="nowrap">' + NF.fdate(d.issueDate) + '</td>' : '') + (on('due') ? '<td class="nowrap">' + NF.fdate(d.dueDate) + '</td>' : '') +
-                    (on('ttc') ? '<td class="num">' + sign + NF.money(t.ttc, d.currency) + '</td>' : '') + (on('rest') ? '<td class="num">' + (NF.TYPES[d.type].group === 'invoice' && t.rest ? NF.money(t.rest, d.currency) : '') + '</td>' : '') +
-          (on('status') ? '<td>' + NF.badge(st) + '</td>' : '') + (on('method') ? '<td>' + esc(d.paymentMethod || '') + '</td>' : '') +
+          (on('ht') ? '<td class="num">' + sign + NF.money(t.ht, d.currency) + '</td>' : '') + (on('ttc') ? '<td class="num">' + sign + NF.money(t.ttc, d.currency) + '</td>' : '') +
+          (on('client') ? '<td>' + esc(d.client?.name || '—') + '</td>' : '') + (on('date') ? '<td class="nowrap">' + NF.fdate(d.issueDate) + '</td>' : '') +
+          (on('paydate') ? '<td class="nowrap">' + (NF.TYPES[d.type].group === 'invoice' && (d.payments || []).length ? NF.fdate([...d.payments].map(p => p.date).sort().pop()) : '') + '</td>' : '') +
+          (on('product') ? '<td class="prodcell" title="' + esc(prodOf(d)) + '">' + esc(prodOf(d)) + '</td>' : '') + (on('due') ? '<td class="nowrap">' + NF.fdate(d.dueDate) + '</td>' : '') +
+          (on('rest') ? '<td class="num">' + (NF.TYPES[d.type].group === 'invoice' && t.rest ? NF.money(t.rest, d.currency) : '') + '</td>' : '') +
+          (on('status') ? '<td class="nowrap">' + (NF.can('write') ? NF.dd(esc(st.label) + ' ' + icon('down', 'car'), stateItems(d), { btnCls: 'btn sm statebtn st-' + st.key, right: true }) : NF.badge(st)) + '</td>' : '') + (on('invoiced') ? '<td>' + (invoicedIds.has(d.id) || d.status === 'invoiced' ? 'Oui' : '') + '</td>' : '') + (on('method') ? '<td>' + esc(d.paymentMethod || '') + '</td>' : '') +
           '<td class="act">' + NF.rowMenu([{ href: '#document-' + d.id, label: 'Afficher' }, { href: '#modifier-' + d.id, label: 'Modifier' }, { act: 'pdf', label: 'Télécharger le PDF' }, { act: 'del', label: 'Supprimer', cls: 'danger' }]) + '</td></tr>';
       }).join('') + '</tbody><tfoot><tr><td></td><td colspan="12">Nombre : ' + rows.length + '</td></tr></tfoot></table></div>' +
       (rows.length > shown.length ? '<p style="text-align:center;margin-top:16px"><button class="btn" id="more-rows">Afficher ' + Math.min(100, rows.length - shown.length) + ' de plus (' + (rows.length - shown.length) + ' restants)</button></p>' : '');
@@ -306,6 +313,15 @@
       if (actB && rowEl) {
         const d = NF.data.get('documents', rowEl.dataset.id); if (!d) return;
         if (actB.dataset.act === 'pdf') { NF.downloadPdf(d); return; }
+        if (actB.dataset.act.startsWith('rst-')) {
+          const k = actB.dataset.act.slice(4), tt = NF.calc(d);
+          if (k === 'paid' || k === 'partial') {
+            if (k === 'paid' && tt.ttc > 0 && tt.rest <= 0) return NF.toast('Ce document est déjà entièrement réglé.', 'info');
+            if (!(tt.ttc > 0)) return NF.toast('Le total est nul : aucun paiement à enregistrer.', 'info');
+            return NF.paymentModal(d, k === 'partial' ? 'partial' : 'full');
+          }
+          d.status = k; await NF.data.put('documents', d); NF.toast('État mis à jour.', 'ok'); drawList(scope); return;
+        }
         if (actB.dataset.act === 'del') {
           if (await NF.confirm('Supprimer le document', 'Supprimer définitivement ' + NF.TYPES[d.type].label.toLowerCase() + ' ' + d.number + ' ? Cette action est irréversible.', { ok: 'Supprimer', danger: true })) { await NF.data.remove('documents', d.id); NF.toast('Document supprimé.', 'ok'); NF.route(); }
           return;
