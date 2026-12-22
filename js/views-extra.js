@@ -103,7 +103,7 @@
   ];
   NF.views.help = function () {
     const c = NF.state.settings.company;
-    NF.render('<div class="page-head"><h1>Aide</h1><div class="actions"><a class="btn pri" href="#prise-en-main">' + icon('check') + 'Prise en main</a></div></div>' +
+    NF.render('<div class="page-head"><h1>Aide</h1><div class="actions"><a class="btn" href="#documentation">' + icon('file') + 'Documentation</a><a class="btn pri" href="#prise-en-main">' + icon('check') + 'Prise en main</a></div></div>' +
       '<div class="card"><h2>Questions fréquentes</h2><div class="faq">' + FAQ.map(([q, a]) => '<details><summary>' + esc(q) + '</summary><p>' + esc(a) + '</p></details>').join('') + '</div></div>' +
       '<div class="card"><h2>Raccourcis utiles</h2><div class="help-links">' +
       [['#nouvelle-facture', 'Nouvelle facture'], ['#nouveau-devis', 'Nouveau devis'], ['#nouveau-contact', 'Nouveau contact'], ['#rapports-impayes', 'Impayés et relances'], ['#parametres-sauvegarde', 'Sauvegarde et import'], ['#parametres-impression', 'Modèles et impression']]

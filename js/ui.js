@@ -100,7 +100,7 @@
       '<a class="nav-home" href="#tableau-de-bord" title="Retour à l\'accueil (tableau de bord)">' + icon('home') + '<span>Accueil</span></a>' +
       '<button class="nav-burger" id="nav-burger" aria-label="Ouvrir le menu" aria-expanded="false">' + icon('menu') + '</button>' +
       '<nav class="nav-main" aria-label="Navigation principale">' +
-      [['ventes', 'Ventes', 'revenus'], ['articles', 'Articles et tiers', 'produits'], ['reglements', 'Règlements et suivi', 'rapports'], ['compte', 'Mon compte', 'parametres']].map(([g, l, k]) =>
+      [['ventes', 'Ventes', 'revenus'], ['articles', 'Articles et tiers', 'produits'], ['reglements', 'Règlements et suivi', 'rapports'], ['compte', 'Mon compte', 'parametres'], ['docs', 'Documentation', 'documentation']].map(([g, l, k]) =>
         '<button type="button" class="nav-link' + on(k) + '" data-mega="' + g + '" aria-haspopup="true" aria-expanded="false">' + l + ' ' + caret + '</button>').join('') +
       '</nav>' +
       '<form class="nav-search" role="search" id="nav-search"><label class="sr" for="nav-q">Rechercher</label><input id="nav-q" type="search" placeholder="Rechercher" value="' + esc(NF.searchQuery || '') + '"><button aria-label="Lancer la recherche">' + icon('search') + '</button></form>' +

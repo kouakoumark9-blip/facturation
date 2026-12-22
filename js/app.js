@@ -83,6 +83,7 @@
     [/^parametres(?:-(compte|entreprise|options|documents|impression|numerotation|email|relances|formats|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],
+    [/^documentation(?:-([a-z0-9-]+))?$/, m => NF.views.docs(m[1])],
     [/^aide$/, () => NF.views.help()],
     [/^paiements$/, () => NF.views.payments()],
     [/^recherche$/, () => NF.views.search()],
