@@ -63,7 +63,7 @@
       panel('reglements', 'Règlements et suivi', [
         NF.moduleOn('payments') && tile('#paiements', 'Règlements reçus', 'wallet', 'pink'), NF.moduleOn('expenses') && tile('#depenses', 'Dépenses', 'receipt', 'green'),
         tile('#rapports-impayes', 'Impayés et relances', 'send'), tile('#rapports-ventes', 'Rapports de ventes', 'eye'),
-        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-echeancier', 'Échéancier', 'wallet'), tile('#rapports-tva', 'Rapport de TVA', 'copy'), tile('#rapports-resultat', 'Résultat', 'swap')]) +
+        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-echeancier', 'Échéancier', 'wallet'), tile('#rapports-tva', 'Rapport de TVA', 'copy'), tile('#rapports-resultat', 'Résultat', 'swap'), tile('#comptabilite', 'Comptabilité', 'file')]) +
       panel('compte', 'Mon compte', [
         tile('#parametres-entreprise', 'Mon entreprise', 'user', 'green'), tile('#parametres-options', 'Mes options', 'gear'),
         tile('#parametres-impression', 'Modèles et impression', 'print'), tile('#parametres-numerotation', 'Numérotation', 'file'),

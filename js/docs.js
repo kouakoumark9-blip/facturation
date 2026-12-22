@@ -294,9 +294,13 @@
     'Mode de règlement : ': 'Payment method: ', 'À régler avant le ': 'Payable before ', 'Banque : ': 'Bank: ', 'Mobile Money : ': 'Mobile Money: ',
     'Objet :': 'Subject:', 'Réf. : ': 'Ref.: ', 'Date : ': 'Date: ', 'Signature :': 'Signature:', 'Document test': 'Test document', 'au capital de ': 'share capital ',
     'Tél. : ': 'Tel.: ', 'Dénomination sociale : ': 'Legal name: ', 'Régime : ': 'Tax regime: ', "À l'attention de ": 'Attn: ', 'Autoliquidation': 'Reverse charge', ' : la taxe est due par le preneur.': ': the tax is payable by the customer.',
+    'Client : ': 'Customer: ', 'Tél. ': 'Tel. ', 'N° ': 'No. ', 'TOTAL TTC': 'TOTAL INCL. VAT', 'TOTAL': 'TOTAL', 'PAYÉ': 'PAID', 'Paiement': 'Payment', 'Merci pour votre confiance.': 'Thank you for your business.', 'Remise ': 'Discount ',
     'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
   };
   const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
+  // Traduction d'un libellé fixe selon la langue du document (tickets, e-mails)
+  NF.docTr = (doc, x) => (doc && doc.lang === 'en' && EN[x]) || x;
+  NF.typeLabel = doc => { const T = NF.TYPES[doc.type]; return doc.lang === 'en' ? (ENT[doc.type] || EN[T.label] || T.label) : T.label; };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -480,27 +484,38 @@
     const s = NF.state.settings, co = s.company, T = NF.TYPES[doc.type], t = NF.calc(doc);
     const today = NF.today(), late = doc.dueDate ? NF.daysBetween(doc.dueDate, today) : 0;
     const ttc = NF.money(t.ttc, doc.currency) + '';
-    const ways = [co.mobileMoney && 'Mobile Money : ' + co.mobileMoney, co.iban && 'virement : ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean);
+    const en = doc.lang === 'en';
+    const ways = en ? [co.mobileMoney && 'Mobile Money: ' + co.mobileMoney, co.iban && 'bank transfer: ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean)
+      : [co.mobileMoney && 'Mobile Money : ' + co.mobileMoney, co.iban && 'virement : ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean);
     let ech = '';
-    if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) ech = 'Merci de procéder au règlement avant le ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money : ' + co.mobileMoney + ')' : '') + '.';
-    else if (doc.type === 'commande' && doc.dueDate) ech = 'Livraison prévue le ' + NF.fdate(doc.dueDate) + '.';
-    else if (T.group === 'quote' && doc.dueDate) ech = 'Cette offre est valable jusqu\'au ' + NF.fdate(doc.dueDate) + '.';
+    if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) ech = en ? 'Please arrange payment before ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money: ' + co.mobileMoney + ')' : '') + '.' : 'Merci de procéder au règlement avant le ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money : ' + co.mobileMoney + ')' : '') + '.';
+    else if (doc.type === 'commande' && doc.dueDate) ech = en ? 'Expected delivery on ' + NF.fdate(doc.dueDate) + '.' : 'Livraison prévue le ' + NF.fdate(doc.dueDate) + '.';
+    else if (T.group === 'quote' && doc.dueDate) ech = en ? 'This offer is valid until ' + NF.fdate(doc.dueDate) + '.' : 'Cette offre est valable jusqu\'au ' + NF.fdate(doc.dueDate) + '.';
     const map = {
       destinataire: doc.client?.contactName || doc.client?.name || '', client: doc.client?.name || '',
-      document: T.art + ' n° ' + doc.number, type: T.label, numero: doc.number, date: NF.fdate(doc.issueDate),
+      document: en ? NF.typeLabel(doc).toLowerCase() + ' no. ' + doc.number : T.art + ' n° ' + doc.number, type: NF.typeLabel(doc), numero: doc.number, date: NF.fdate(doc.issueDate),
       montant: ttc, reste: NF.money(t.rest, doc.currency), echeance: doc.dueDate ? NF.fdate(doc.dueDate) : '',
       echeance_phrase: ech, retard: String(Math.max(0, late)),
-      retard_phrase: late > 0 ? ', échu depuis le ' + NF.fdate(doc.dueDate) + ' (' + late + ' jour' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', à régler avant le ' + NF.fdate(doc.dueDate) : '',
-      moyens_paiement: ways.length ? ' (' + ways.join(' ou ') + ')' : '',
+      retard_phrase: en ? (late > 0 ? ', overdue since ' + NF.fdate(doc.dueDate) + ' (' + late + ' day' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', payable before ' + NF.fdate(doc.dueDate) : '')
+        : (late > 0 ? ', échu depuis le ' + NF.fdate(doc.dueDate) + ' (' + late + ' jour' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', à régler avant le ' + NF.fdate(doc.dueDate) : ''),
+      moyens_paiement: ways.length ? ' (' + ways.join(en ? ' or ' : ' ou ') + ')' : '',
       entreprise: co.name || NF.state.account.name, telephone: co.phone || '',
     };
     return String(tpl || '').replace(/\{([a-z_]+)\}/g, (m, k) => k in map ? map[k] : m)
-      .replace(/Bonjour ,/g, 'Bonjour,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      .replace(/Bonjour ,/g, 'Bonjour,').replace(/Hello ,/g, 'Hello,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   };
-  NF.shareText = doc => NF.fillTemplate(NF.state.settings.emailBody, doc);
-  NF.shareSubject = doc => NF.fillTemplate(NF.state.settings.emailSubject, doc);
-  NF.remindText = doc => NF.fillTemplate(NF.state.settings.remindBody, doc);
-  NF.remindSubject = doc => NF.fillTemplate(NF.state.settings.remindSubject, doc);
+  // Messages en anglais pour les documents en anglais (modèles intégrés, non modifiables dans les paramètres)
+  const MAIL_EN = {
+    subject: '{type} no. {numero} — {entreprise}',
+    body: 'Hello {destinataire},\n\nPlease find attached {document} dated {date}, for an amount of {montant}.\n{echeance_phrase}\n\nKind regards,\n{entreprise}\n{telephone}',
+    remindSubject: 'Reminder: {type} no. {numero} — {entreprise}',
+    remindBody: 'Hello {destinataire},\n\nIf we are not mistaken, {document} dated {date} shows an outstanding balance of {reste}{retard_phrase}.\nPlease arrange payment{moyens_paiement}.\nIf payment has already been made, please disregard this message.\n\nKind regards,\n{entreprise}\n{telephone}',
+  };
+  const pick = (doc, fr, en) => doc.lang === 'en' ? MAIL_EN[en] : NF.state.settings[fr];
+  NF.shareText = doc => NF.fillTemplate(pick(doc, 'emailBody', 'body'), doc);
+  NF.shareSubject = doc => NF.fillTemplate(pick(doc, 'emailSubject', 'subject'), doc);
+  NF.remindText = doc => NF.fillTemplate(pick(doc, 'remindBody', 'remindBody'), doc);
+  NF.remindSubject = doc => NF.fillTemplate(pick(doc, 'remindSubject', 'remindSubject'), doc);
 
   /* Lettre de relance imprimable */
   NF.renderReminderLetter = function (doc, opts = {}) {

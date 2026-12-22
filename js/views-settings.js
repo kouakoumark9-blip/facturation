@@ -7,13 +7,17 @@
   const zonesWith = tz => { const z = NF.zones(); return tz && !z.some(x => x[0] === tz) ? [...z, [tz, tz]] : z; };
   const GROUPS = [
     ['compte', 'Votre compte'], ['entreprise', 'Entreprise et logo'], ['options', 'Options par défaut'], ['impression', "Paramètres d'impression"],
-    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
+    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['societes', 'Mes sociétés'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
   ];
   const TITLES = Object.fromEntries(GROUPS);
 
   // Éditeurs et lecteurs : pas de paramètres, seulement leur accès et leur mot de passe
   const myAccess = () => {
     const acc = NF.state.account, role = NF.role();
+    if (NF.profile) {
+      NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(NF.profile.name) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur « ' + esc(NF.state.settings.company?.name || acc.name) + ' »</p><p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres sont réservés au propriétaire et aux administrateurs.') + '</p><div class="toolbar"><button class="btn pri" id="pf-switch">Changer de profil</button></div></div>', 'parametres');
+      $('#pf-switch').addEventListener('click', () => NF.leaveProfile()); return;
+    }
     NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(acc.memberName || acc.email) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur le compte « ' + esc(acc.name) + ' »</p>' +
       '<p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres du compte sont réservés au propriétaire et aux administrateurs.') + '</p></div>' +
       '<form class="card" id="pw-form" style="max-width:640px" novalidate><h2>Changer mon mot de passe</h2><div class="grid g2">' + NF.input('pw-old', 'Mot de passe actuel', '', { type: 'password' }) + '<span></span>' + NF.input('pw-new', 'Nouveau mot de passe (8 caractères minimum)', '', { type: 'password' }) + NF.input('pw-new2', 'Confirmer le nouveau mot de passe', '', { type: 'password' }) +
@@ -174,8 +178,14 @@
         (whs.length ? '<table class="tbl"><thead><tr><th>Nom</th><th></th></tr></thead><tbody>' + whs.map((w, i) => '<tr><td><strong>' + esc(w.name) + '</strong>' + (i === 0 ? ' <span class="badge">Principal</span>' : '') + '</td><td class="act"><button type="button" class="btn sm" data-act="wh-edit" data-id="' + w.id + '">Renommer</button> <button type="button" class="btn sm danger" data-act="wh-del" data-id="' + w.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun entrepôt : le stock de chaque produit est global.</p>') +
         '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="wh-new">' + icon('plus') + 'Ajouter un entrepôt</button></div></div>';
     }
+    if (tab === 'societes') {
+      if (NF.backend.mode === 'cloud') body = '<div class="card"><h2>Mes sociétés</h2><p class="muted">Plusieurs sociétés ne sont pas disponibles dans cette version hébergée : utilisez le fichier de l\'application ou le serveur.</p></div>';
+      else body = '<div class="card"><h2>Mes sociétés</h2><p class="muted small" style="margin-top:-6px">Gérez plusieurs entreprises avec la même connexion. Chaque société a <strong>ses propres</strong> factures, clients, produits, dépenses, numérotation et paramètres ; rien n\'est mélangé. Pour passer de l\'une à l\'autre, cliquez sur « Ouvrir ».</p><div id="co-list" class="muted">Chargement…</div></div>' +
+        (NF.can('owner') ? '<form class="card" id="co-form" novalidate><h2>Ajouter une société</h2><div class="grid g2">' + NF.input('co-name', 'Nom de la société', '', { req: true }) + NF.select('co-market', 'Pays', NF.marketList(), s.market) + '</div><p class="err" id="co-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Créer la société</button></div></form>' : '<div class="card"><p class="muted">Seul le propriétaire du compte peut gérer les sociétés.</p></div>');
+    }
     if (tab === 'equipe') {
-      if (NF.backend.mode !== 'server') {
+      if (NF.backend.mode !== 'server' && NF.backend.mode !== 'cloud') body = NF.localTeamHtml();
+      else if (NF.backend.mode !== 'server') {
         body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
       } else {
         const owner = NF.can('owner');
@@ -266,6 +276,22 @@
           if (!(await NF.confirm("Supprimer l'entrepôt", rest.length ? 'Son stock est rattaché à « ' + rest[0].name + ' » (premier entrepôt restant).' : 'Plus aucun entrepôt : le stock de chaque produit redevient global (somme de tous les mouvements).', { ok: 'Supprimer', danger: true }))) return;
           s.warehouses = rest; await persist('Entrepôt supprimé.');
         }
+      });
+    }
+    if (tab === 'equipe' && NF.backend.mode !== 'server' && NF.backend.mode !== 'cloud') NF.localTeamBind();
+    if (tab === 'societes' && NF.backend.mode !== 'cloud') {
+      const box = $('#co-list');
+      const load = async () => {
+        let list = []; try { list = await NF.companies.list(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger les sociétés.'; return; }
+        box.innerHTML = '<table class="tbl"><thead><tr><th>Société</th><th></th></tr></thead><tbody>' + list.map(c => '<tr><td><strong>' + esc(c.name) + '</strong>' + (c.main ? ' <span class="badge">Principale</span>' : '') + (c.current ? ' <span class="badge">Ouverte</span>' : '') + '</td><td class="act">' + (c.current ? '' : '<button type="button" class="btn sm pri" data-open="' + c.id + '">Ouvrir</button>') + '</td></tr>').join('') + '</tbody></table>';
+      };
+      load();
+      box.addEventListener('click', async e => { const b = e.target.closest('[data-open]'); if (!b) return; try { await NF.companies.switchTo(b.dataset.open); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); } });
+      $('#co-form')?.addEventListener('submit', async e => {
+        e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#co-err').textContent = m; };
+        if (v['co-name'].trim().length < 2) return er('Indiquez le nom de la société.');
+        try { await NF.companies.add(v['co-name'], v['co-market']); } catch (ex) { return er(ex.message || 'Échec.'); }
+        er(''); e.target.reset(); NF.toast('Société créée. Cliquez sur « Ouvrir » pour y travailler.', 'ok'); load();
       });
     }
     if (tab === 'equipe' && NF.backend.mode === 'server') {

@@ -1706,6 +1706,7 @@ window.NF = window.NF || {};
         NF.COLLECTIONS.forEach(c => data[c] = read(account.id + ':' + c, {}));
         return data;
       },
+      async peek(account) { return read(account.id + ':settings', {}) || {}; },
       async put(col, obj) { const m = read(acc.id + ':' + col, {}); m[obj.id] = obj; write(acc.id + ':' + col, m); },
       async putMany(col, objs) { const m = read(acc.id + ':' + col, {}); objs.forEach(o => m[o.id] = o); write(acc.id + ':' + col, m); },
       async del(col, id) { const m = read(acc.id + ':' + col, {}); delete m[id]; write(acc.id + ':' + col, m); },
@@ -1868,6 +1869,50 @@ window.NF = window.NF || {};
   /* ---------- Comptes ---------- */
   // En mode « serveur », les comptes sont gérés par le serveur (NF.backend.auth) ; sinon, par le moteur local ou Claude.
   const srv = () => NF.backend.auth || null;
+
+  /* ---------- Plusieurs sociétés sous un même compte ---------- */
+  // Chaque société a ses propres documents, clients, produits, dépenses et paramètres ; elles partagent la connexion du compte principal.
+  const slug = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '');
+  NF.companies = {
+    rootId: () => NF.state.account.parentId || NF.state.account.id,
+    async list() {
+      if (NF.backend.companies) return NF.backend.companies.list();
+      const root = NF.companies.rootId();
+      const accs = (await NF.backend.accounts()).filter(a => a.id === root || a.parentId === root);
+      const out = [];
+      for (const a of accs) { let n = a.name; try { n = (await NF.backend.peek(a)).company?.name || a.name; } catch (e) { } out.push({ id: a.id, name: n, main: a.id === root, current: a.id === NF.state.account.id }); }
+      return out;
+    },
+    async add(label, market) {
+      label = String(label || '').trim();
+      if (label.length < 2) throw new Error('Indiquez le nom de la société.');
+      const cur = NF.state.account, mk = market || NF.state.settings.market;
+      const settings = NF.defaultSettings(cur.email, label, mk);
+      settings.company = { ...settings.company, name: label };
+      settings.currency = NF.state.settings.currency; settings.market = mk;
+      if (NF.backend.companies) {
+        let base = slug(label); if (base.length < 3) base = 'societe-' + base;
+        for (let i = 0; i < 20; i++) {
+          const name = i ? base.slice(0, 24) + '-' + (i + 1) : base;
+          try { return await NF.backend.companies.add(name, settings); } catch (e) { if (e.code !== 'name_taken') throw e; }
+        }
+        throw new Error('Ce nom est déjà pris : choisissez-en un autre.');
+      }
+      const root = (await NF.backend.accounts()).find(a => a.id === NF.companies.rootId()) || cur;
+      let name = slug(label) || 'societe'; const taken = new Set((await NF.backend.accounts()).map(a => a.name));
+      for (let i = 2; taken.has(name); i++) name = slug(label) + '-' + i;
+      const account = { id: NF.uid(), email: root.email, name, salt: root.salt, hash: root.hash, referral: '', parentId: root.id, createdAt: Date.now() };
+      await NF.backend.createAccount(account, settings);
+      return { id: account.id, name: label };
+    },
+    async switchTo(id) {
+      if (id === NF.state.account.id) return;
+      if (NF.backend.companies) { const account = await NF.backend.companies.switch(id); await NF.auth.openSession(account, true); }
+      else { const account = (await NF.backend.accounts()).find(a => a.id === id); if (!account) throw new Error('Société introuvable.'); await NF.auth.openSession(account, true); }
+      NF.runRecurring().catch(console.error);
+      location.hash = '#tableau-de-bord'; NF.route();
+    },
+  };
   NF.auth = {
     async findByEmail(email) {
       if (srv()) return srv().findByEmail(email);
@@ -1892,6 +1937,7 @@ window.NF = window.NF || {};
       return account;
     },
     async openSession(account, remember) {
+      NF.profile = null;
       const data = await NF.backend.open(account);
       // Compléter les paramètres avec les valeurs par défaut récentes
       const def = NF.defaultSettings(account.email, account.name, data.settings?.market);
@@ -1915,6 +1961,9 @@ window.NF = window.NF || {};
       if (srv()) return srv().changePassword(newPassword, oldPassword);
       const a = { ...NF.state.account, salt: NF.makeSalt() };
       a.hash = await NF.hashPassword(newPassword, a.salt);
+      // Les sociétés rattachées reprennent le même mot de passe
+      const root = NF.state.account.parentId || NF.state.account.id;
+      for (const x of await NF.backend.accounts()) if (x.id !== a.id && (x.id === root || x.parentId === root)) await NF.backend.saveAccount({ ...x, salt: a.salt, hash: a.hash });
       await NF.backend.saveAccount(a);
       NF.state.account = a;
     },
@@ -1925,6 +1974,7 @@ window.NF = window.NF || {};
       NF.state.account = a;
     },
     logout() {
+      NF.profile = null; try { sessionStorage.removeItem('nosfacture:profile:' + (NF.state?.account?.id || '')); } catch (e) { }
       NF.backend.session.clear();
       NF.backend.close();
       NF.state = null;
@@ -2038,6 +2088,13 @@ window.NF = window.NF || {};
         clear() { http('POST', 'api/logout', {}).catch(() => { }); },
       },
       close() { stopSync(); },
+
+      // Sociétés rattachées au même compte
+      companies: {
+        async list() { return (await http('GET', 'api/companies')).companies || []; },
+        async add(name, settings) { return (await http('POST', 'api/companies', { name, settings })).company; },
+        async switch(id) { return (await http('POST', 'api/companies/switch', { id })).account; },
+      },
 
       // Équipe : collaborateurs du compte (propriétaire et administrateurs)
       members: {
@@ -2198,7 +2255,7 @@ window.NF = window.NF || {};
       '<form class="nav-search" role="search" id="nav-search"><label class="sr" for="nav-q">Rechercher</label><input id="nav-q" type="search" placeholder="Rechercher" value="' + esc(NF.searchQuery || '') + '"><button aria-label="Lancer la recherche">' + icon('search') + '</button></form>' +
       '<div class="nav-right">' +
       NF.dd('<span class="dot" title="Connecté"></span><span class="user-email">' + esc(email) + '</span>' + caret, [
-        { href: '#parametres-compte', label: 'Mon compte', icon: 'user' }, { href: '#parametres-sauvegarde', label: 'Sauvegarde des données', icon: 'download' }, '-',
+        { href: '#parametres-compte', label: 'Mon compte', icon: 'user' }, { href: '#parametres-societes', label: 'Mes sociétés', icon: 'user' }, ...(NF.profilesOn && NF.profilesOn() ? [{ act: 'switch-profile', label: 'Changer de profil', icon: 'user' }] : []), { href: '#parametres-sauvegarde', label: 'Sauvegarde des données', icon: 'download' }, '-',
         { act: 'logout', label: 'Déconnexion', icon: 'logout' },
       ], { btnCls: 'nav-link', right: true }) +
       NF.dd(icon('gear') + 'Paramètres ' + caret, NF.SETTINGS_MENU.map(([k, l]) => k === '-' ? '-' : { href: '#parametres-' + k, label: l }),
@@ -2217,7 +2274,7 @@ window.NF = window.NF || {};
       NF.searchQuery = nav.querySelector('#nav-q').value.trim();
       if (location.hash === '#recherche') NF.route(); else location.hash = '#recherche';
     });
-    nav.addEventListener('click', e => { if (e.target.closest('[data-act=logout]')) NF.auth.logout(); });
+    nav.addEventListener('click', e => { if (e.target.closest('[data-act=logout]')) NF.auth.logout(); if (e.target.closest('[data-act=switch-profile]')) NF.leaveProfile(); });
     const mega = nav.querySelector('#mega');
     const closeMega = () => { mega.hidden = true; nav.querySelectorAll('[data-mega]').forEach(b => { b.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }); };
     NF.bindTiles(mega);
@@ -2554,9 +2611,13 @@ window.NF = window.NF || {};
     'Mode de règlement : ': 'Payment method: ', 'À régler avant le ': 'Payable before ', 'Banque : ': 'Bank: ', 'Mobile Money : ': 'Mobile Money: ',
     'Objet :': 'Subject:', 'Réf. : ': 'Ref.: ', 'Date : ': 'Date: ', 'Signature :': 'Signature:', 'Document test': 'Test document', 'au capital de ': 'share capital ',
     'Tél. : ': 'Tel.: ', 'Dénomination sociale : ': 'Legal name: ', 'Régime : ': 'Tax regime: ', "À l'attention de ": 'Attn: ', 'Autoliquidation': 'Reverse charge', ' : la taxe est due par le preneur.': ': the tax is payable by the customer.',
+    'Client : ': 'Customer: ', 'Tél. ': 'Tel. ', 'N° ': 'No. ', 'TOTAL TTC': 'TOTAL INCL. VAT', 'TOTAL': 'TOTAL', 'PAYÉ': 'PAID', 'Paiement': 'Payment', 'Merci pour votre confiance.': 'Thank you for your business.', 'Remise ': 'Discount ',
     'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
   };
   const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
+  // Traduction d'un libellé fixe selon la langue du document (tickets, e-mails)
+  NF.docTr = (doc, x) => (doc && doc.lang === 'en' && EN[x]) || x;
+  NF.typeLabel = doc => { const T = NF.TYPES[doc.type]; return doc.lang === 'en' ? (ENT[doc.type] || EN[T.label] || T.label) : T.label; };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -2740,27 +2801,38 @@ window.NF = window.NF || {};
     const s = NF.state.settings, co = s.company, T = NF.TYPES[doc.type], t = NF.calc(doc);
     const today = NF.today(), late = doc.dueDate ? NF.daysBetween(doc.dueDate, today) : 0;
     const ttc = NF.money(t.ttc, doc.currency) + '';
-    const ways = [co.mobileMoney && 'Mobile Money : ' + co.mobileMoney, co.iban && 'virement : ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean);
+    const en = doc.lang === 'en';
+    const ways = en ? [co.mobileMoney && 'Mobile Money: ' + co.mobileMoney, co.iban && 'bank transfer: ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean)
+      : [co.mobileMoney && 'Mobile Money : ' + co.mobileMoney, co.iban && 'virement : ' + [co.bank, co.iban].filter(Boolean).join(' ')].filter(Boolean);
     let ech = '';
-    if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) ech = 'Merci de procéder au règlement avant le ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money : ' + co.mobileMoney + ')' : '') + '.';
-    else if (doc.type === 'commande' && doc.dueDate) ech = 'Livraison prévue le ' + NF.fdate(doc.dueDate) + '.';
-    else if (T.group === 'quote' && doc.dueDate) ech = 'Cette offre est valable jusqu\'au ' + NF.fdate(doc.dueDate) + '.';
+    if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) ech = en ? 'Please arrange payment before ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money: ' + co.mobileMoney + ')' : '') + '.' : 'Merci de procéder au règlement avant le ' + NF.fdate(doc.dueDate) + (co.mobileMoney ? ' (Mobile Money : ' + co.mobileMoney + ')' : '') + '.';
+    else if (doc.type === 'commande' && doc.dueDate) ech = en ? 'Expected delivery on ' + NF.fdate(doc.dueDate) + '.' : 'Livraison prévue le ' + NF.fdate(doc.dueDate) + '.';
+    else if (T.group === 'quote' && doc.dueDate) ech = en ? 'This offer is valid until ' + NF.fdate(doc.dueDate) + '.' : 'Cette offre est valable jusqu\'au ' + NF.fdate(doc.dueDate) + '.';
     const map = {
       destinataire: doc.client?.contactName || doc.client?.name || '', client: doc.client?.name || '',
-      document: T.art + ' n° ' + doc.number, type: T.label, numero: doc.number, date: NF.fdate(doc.issueDate),
+      document: en ? NF.typeLabel(doc).toLowerCase() + ' no. ' + doc.number : T.art + ' n° ' + doc.number, type: NF.typeLabel(doc), numero: doc.number, date: NF.fdate(doc.issueDate),
       montant: ttc, reste: NF.money(t.rest, doc.currency), echeance: doc.dueDate ? NF.fdate(doc.dueDate) : '',
       echeance_phrase: ech, retard: String(Math.max(0, late)),
-      retard_phrase: late > 0 ? ', échu depuis le ' + NF.fdate(doc.dueDate) + ' (' + late + ' jour' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', à régler avant le ' + NF.fdate(doc.dueDate) : '',
-      moyens_paiement: ways.length ? ' (' + ways.join(' ou ') + ')' : '',
+      retard_phrase: en ? (late > 0 ? ', overdue since ' + NF.fdate(doc.dueDate) + ' (' + late + ' day' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', payable before ' + NF.fdate(doc.dueDate) : '')
+        : (late > 0 ? ', échu depuis le ' + NF.fdate(doc.dueDate) + ' (' + late + ' jour' + (late > 1 ? 's' : '') + ')' : doc.dueDate ? ', à régler avant le ' + NF.fdate(doc.dueDate) : ''),
+      moyens_paiement: ways.length ? ' (' + ways.join(en ? ' or ' : ' ou ') + ')' : '',
       entreprise: co.name || NF.state.account.name, telephone: co.phone || '',
     };
     return String(tpl || '').replace(/\{([a-z_]+)\}/g, (m, k) => k in map ? map[k] : m)
-      .replace(/Bonjour ,/g, 'Bonjour,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      .replace(/Bonjour ,/g, 'Bonjour,').replace(/Hello ,/g, 'Hello,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   };
-  NF.shareText = doc => NF.fillTemplate(NF.state.settings.emailBody, doc);
-  NF.shareSubject = doc => NF.fillTemplate(NF.state.settings.emailSubject, doc);
-  NF.remindText = doc => NF.fillTemplate(NF.state.settings.remindBody, doc);
-  NF.remindSubject = doc => NF.fillTemplate(NF.state.settings.remindSubject, doc);
+  // Messages en anglais pour les documents en anglais (modèles intégrés, non modifiables dans les paramètres)
+  const MAIL_EN = {
+    subject: '{type} no. {numero} — {entreprise}',
+    body: 'Hello {destinataire},\n\nPlease find attached {document} dated {date}, for an amount of {montant}.\n{echeance_phrase}\n\nKind regards,\n{entreprise}\n{telephone}',
+    remindSubject: 'Reminder: {type} no. {numero} — {entreprise}',
+    remindBody: 'Hello {destinataire},\n\nIf we are not mistaken, {document} dated {date} shows an outstanding balance of {reste}{retard_phrase}.\nPlease arrange payment{moyens_paiement}.\nIf payment has already been made, please disregard this message.\n\nKind regards,\n{entreprise}\n{telephone}',
+  };
+  const pick = (doc, fr, en) => doc.lang === 'en' ? MAIL_EN[en] : NF.state.settings[fr];
+  NF.shareText = doc => NF.fillTemplate(pick(doc, 'emailBody', 'body'), doc);
+  NF.shareSubject = doc => NF.fillTemplate(pick(doc, 'emailSubject', 'subject'), doc);
+  NF.remindText = doc => NF.fillTemplate(pick(doc, 'remindBody', 'remindBody'), doc);
+  NF.remindSubject = doc => NF.fillTemplate(pick(doc, 'remindSubject', 'remindSubject'), doc);
 
   /* Lettre de relance imprimable */
   NF.renderReminderLetter = function (doc, opts = {}) {
@@ -2911,7 +2983,7 @@ window.NF = window.NF || {};
   NF.views.login = async function () {
     const accs = await NF.backend.accounts();
     if (!accs.length) { location.hash = '#inscription'; return; }
-    const known = accs.length === 1 ? accs[0].email : '';
+    const emails = [...new Set(accs.map(a => a.email))], known = emails.length === 1 ? emails[0] : '';
     NF.renderBare('<div class="auth">' + logo() +
       '<form class="auth-card" id="f-login" novalidate><div class="auth-body">' +
       '<h1>CONNEXION</h1><p class="lead">Accédez à votre compte</p>' +
@@ -3031,7 +3103,7 @@ window.NF = window.NF || {};
       panel('reglements', 'Règlements et suivi', [
         NF.moduleOn('payments') && tile('#paiements', 'Règlements reçus', 'wallet', 'pink'), NF.moduleOn('expenses') && tile('#depenses', 'Dépenses', 'receipt', 'green'),
         tile('#rapports-impayes', 'Impayés et relances', 'send'), tile('#rapports-ventes', 'Rapports de ventes', 'eye'),
-        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-echeancier', 'Échéancier', 'wallet'), tile('#rapports-tva', 'Rapport de TVA', 'copy'), tile('#rapports-resultat', 'Résultat', 'swap')]) +
+        tile('#rapports-clients', 'Ventes par client', 'eye'), tile('#rapports-produits', 'Ventes par produit', 'eye'), tile('#rapports-echeancier', 'Échéancier', 'wallet'), tile('#rapports-tva', 'Rapport de TVA', 'copy'), tile('#rapports-resultat', 'Résultat', 'swap'), tile('#comptabilite', 'Comptabilité', 'file')]) +
       panel('compte', 'Mon compte', [
         tile('#parametres-entreprise', 'Mon entreprise', 'user', 'green'), tile('#parametres-options', 'Mes options', 'gear'),
         tile('#parametres-impression', 'Modèles et impression', 'print'), tile('#parametres-numerotation', 'Numérotation', 'file'),
@@ -4618,6 +4690,154 @@ window.NF = window.NF || {};
   };
 }
 </script>
+<script>/* Générateur de facture — comptabilité simplifiée (journal, grand livre, balance, résultat, bilan)
+   Les écritures sont calculées à la volée à partir des factures, avoirs, règlements et dépenses : rien n'est stocké en double. */
+{
+  const NF = window.NF;
+  const { $, esc, icon } = NF;
+
+  // Plan comptable simplifié, inspiré du SYSCOHADA (à faire valider par votre comptable)
+  const ACCOUNTS = {
+    '244': 'Matériel et équipement', '401': 'Fournisseurs', '411': 'Clients', '4431': 'TVA facturée (collectée)', '4452': 'TVA récupérable sur achats',
+    '521': 'Banque', '571': 'Caisse', '585': 'Mobile Money',
+    '601': 'Achats de marchandises', '604': 'Fournitures de bureau', '605': 'Eau, électricité, carburant', '61': 'Transports', '621': 'Sous-traitance',
+    '622': 'Loyers', '624': 'Entretien et réparations', '627': 'Publicité et marketing', '628': 'Téléphone et internet', '631': 'Frais bancaires et Mobile Money',
+    '64': 'Impôts et taxes', '66': 'Charges de personnel', '658': 'Charges diverses', '701': 'Ventes de marchandises et services',
+  };
+  const CAT_ACC = {
+    'Achats de marchandises': '601', 'Loyer': '622', 'Salaires et charges': '66', 'Transport et déplacements': '61', 'Carburant': '605', 'Électricité et eau': '605',
+    'Téléphone et internet': '628', 'Fournitures de bureau': '604', 'Matériel et équipement': '244', 'Marketing et publicité': '627',
+    'Frais bancaires et Mobile Money': '631', 'Impôts et taxes': '64', 'Sous-traitance': '621', 'Entretien et réparations': '624', 'Autres': '658',
+  };
+  const JOURNALS = { VT: 'Ventes', AC: 'Achats', CA: 'Caisse', BQ: 'Banque', MM: 'Mobile Money' };
+  const treasury = method => {
+    const t = String(method || '').toLowerCase();
+    if (!t || /esp[eè]ces|cash|liquide/.test(t)) return ['571', 'CA'];
+    if (/mobile|orange|mtn|moov|wave|money|momo|airtel/.test(t)) return ['585', 'MM'];
+    return ['521', 'BQ'];
+  };
+  NF.accountName = n => ACCOUNTS[n] || (n + '');
+
+  /* Toutes les écritures de l'entreprise : [{date, journal, piece, label, ref, lines:[{acc, d, c}]}] */
+  NF.accountingEntries = function () {
+    const s = NF.state.settings, cur = s.currency, R = x => NF.round(x, NF.cur(cur).dec), out = [];
+    const add = (date, journal, piece, label, ref, lines) => {
+      lines = lines.map(l => ({ acc: l.acc, d: R(l.d || 0), c: R(l.c || 0) })).filter(l => l.d || l.c);
+      if (lines.length) out.push({ date, journal, piece, label, ref, lines });
+    };
+    NF.data.list('documents').filter(d => d.status !== 'cancelled' && !d.test && d.currency === cur && (NF.SALES_TYPES.includes(d.type) || d.type === 'avoir')).forEach(d => {
+      const t = d.totals || NF.calc(d), k = d.type === 'avoir' ? -1 : 1, who = d.client?.name || '';
+      const L = [{ acc: '411', d: Math.max(0, k * t.ttc), c: Math.max(0, -k * t.ttc) }, { acc: '701', d: Math.max(0, -k * t.ht), c: Math.max(0, k * t.ht) }];
+      if (t.tva) L.push({ acc: '4431', d: Math.max(0, -k * t.tva), c: Math.max(0, k * t.tva) });
+      add(d.issueDate, 'VT', d.number, (d.type === 'avoir' ? 'Avoir ' : 'Facture ') + who, d.id, L);
+      (d.payments || []).forEach(p => {
+        const [acc, j] = treasury(p.method), a = NF.toNum(p.amount);
+        add(p.date || d.issueDate, j, d.number, (d.type === 'avoir' ? 'Remboursement ' : 'Règlement ') + who, d.id,
+          d.type === 'avoir' ? [{ acc: '411', d: a }, { acc, c: a }] : [{ acc, d: a }, { acc: '411', c: a }]);
+      });
+    });
+    NF.data.list('expenses').filter(x => (x.currency || cur) === cur).forEach(x => {
+      const t = NF.expenseTotals(x), acc = CAT_ACC[x.category] || '658', label = (x.supplier || 'Fournisseur') + (x.description ? ' — ' + x.description : '');
+      const L = [{ acc, d: t.ht }, { acc: '401', c: t.ttc }]; if (t.tva) L.splice(1, 0, { acc: '4452', d: t.tva });
+      add(x.date, 'AC', x.number || '', label, x.id, L);
+      if (x.paid) { const [a2, j] = treasury(x.method); add(x.date, j, x.number || '', 'Paiement ' + (x.supplier || 'fournisseur'), x.id, [{ acc: '401', d: t.ttc }, { acc: a2, c: t.ttc }]); }
+    });
+    return out.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.journal.localeCompare(b.journal) || String(a.piece).localeCompare(String(b.piece)));
+  };
+
+  // Soldes par compte jusqu'à une date (ou sur une période)
+  const balances = (entries, from, to) => {
+    const m = {};
+    entries.forEach(e => { if ((from && e.date < from) || (to && e.date > to)) return; e.lines.forEach(l => { const a = m[l.acc] = m[l.acc] || { acc: l.acc, d: 0, c: 0 }; a.d += l.d; a.c += l.c; }); });
+    return Object.values(m).sort((a, b) => a.acc.localeCompare(b.acc, 'fr', { numeric: true }));
+  };
+  NF.accountingBalances = balances;
+
+  const TABS = [['journal', 'Journal'], ['grandlivre', 'Grand livre'], ['balance', 'Balance'], ['resultat', 'Compte de résultat'], ['bilan', 'Bilan simplifié']];
+
+  NF.views.accounting = function (tab) {
+    const s = NF.state.settings, cur = s.currency, m = v => NF.money(v, cur), R = x => NF.round(x, NF.cur(cur).dec);
+    const entries = NF.accountingEntries();
+    const years = [...new Set([new Date().getFullYear(), ...entries.map(e => +String(e.date).slice(0, 4))])].filter(Boolean).sort((a, b) => b - a);
+    const year = NF.accYear && years.includes(NF.accYear) ? NF.accYear : years[0];
+    const from = year + '-01-01', to = year + '-12-31', inYear = entries.filter(e => e.date >= from && e.date <= to);
+    const st = NF.accState = NF.accState || { journal: '', acc: '' };
+    let body = '', csv = null;
+    const cell = v => v ? m(v) : '';
+
+    if (tab === 'journal') {
+      const list = inYear.filter(e => !st.journal || e.journal === st.journal);
+      const rows = []; list.forEach(e => e.lines.forEach((l, i) => rows.push([NF.fdate(e.date), e.journal, e.piece, e.label, l.acc, NF.accountName(l.acc), l.d, l.c, i === 0])));
+      const td = rows.reduce((a, r) => a + r[6], 0), tc = rows.reduce((a, r) => a + r[7], 0);
+      body = '<div class="card"><div class="toolbar"><select id="ac-journal" aria-label="Journal"><option value="">Tous les journaux</option>' + Object.entries(JOURNALS).map(([k, l]) => '<option value="' + k + '"' + (st.journal === k ? ' selected' : '') + '>' + k + ' — ' + l + '</option>').join('') + '</select></div>' +
+        (rows.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Date</th><th>Jnl</th><th>Pièce</th><th>Libellé</th><th>Compte</th><th class="num">Débit</th><th class="num">Crédit</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td>' + (r[8] ? r[0] : '') + '</td><td>' + (r[8] ? r[1] : '') + '</td><td>' + (r[8] ? esc(r[2]) : '') + '</td><td>' + (r[8] ? esc(r[3]) : '') + '</td><td>' + r[4] + ' ' + esc(r[5]) + '</td><td class="num">' + cell(r[6]) + '</td><td class="num">' + cell(r[7]) + '</td></tr>').join('') +
+          '</tbody><tfoot><tr><td colspan="5">Total</td><td class="num">' + m(td) + '</td><td class="num">' + m(tc) + '</td></tr></tfoot></table></div>' : '<div class="empty"><p>Aucune écriture en ' + year + '. Les écritures sont créées automatiquement par vos factures, avoirs, règlements et dépenses.</p></div>') + '</div>';
+      csv = [['Date', 'Journal', 'Pièce', 'Libellé', 'Compte', 'Intitulé', 'Débit', 'Crédit'], rows.map(r => [r[0], r[1], r[2], r[3], r[4], r[5], NF.csvNum(r[6], 2), NF.csvNum(r[7], 2)])];
+    }
+
+    if (tab === 'grandlivre') {
+      const all = balances(entries).map(b => b.acc), accs = all.length ? all : [];
+      if (!st.acc || !accs.includes(st.acc)) st.acc = accs[0] || '';
+      const open = balances(entries, null, NF.addDays(from, -1)).find(b => b.acc === st.acc);
+      let run = open ? open.d - open.c : 0;
+      const rows = []; inYear.forEach(e => e.lines.forEach(l => { if (l.acc === st.acc) { run += l.d - l.c; rows.push([NF.fdate(e.date), e.journal, e.piece, e.label, l.d, l.c, run]); } }));
+      body = '<div class="card"><div class="toolbar"><select id="ac-acc" aria-label="Compte">' + accs.map(a => '<option value="' + a + '"' + (st.acc === a ? ' selected' : '') + '>' + a + ' — ' + esc(NF.accountName(a)) + '</option>').join('') + '</select></div>' +
+        (accs.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Date</th><th>Jnl</th><th>Pièce</th><th>Libellé</th><th class="num">Débit</th><th class="num">Crédit</th><th class="num">Solde</th></tr></thead><tbody>' +
+          (open && (open.d - open.c) ? '<tr><td colspan="6"><em>Report des exercices précédents</em></td><td class="num">' + m(open.d - open.c) + '</td></tr>' : '') +
+          rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td><td class="num">' + cell(r[4]) + '</td><td class="num">' + cell(r[5]) + '</td><td class="num">' + m(r[6]) + '</td></tr>').join('') +
+          '</tbody></table></div><p class="small muted">Solde positif = débiteur, négatif = créditeur.</p>' : '<div class="empty"><p>Aucune écriture.</p></div>') + '</div>';
+      csv = [['Date', 'Journal', 'Pièce', 'Libellé', 'Débit', 'Crédit', 'Solde'], rows.map(r => [r[0], r[1], r[2], r[3], NF.csvNum(r[4], 2), NF.csvNum(r[5], 2), NF.csvNum(r[6], 2)])];
+    }
+
+    if (tab === 'balance') {
+      const rows = balances(entries, null, to), td = rows.reduce((a, r) => a + r.d, 0), tc = rows.reduce((a, r) => a + r.c, 0);
+      body = '<div class="card"><p class="muted small" style="margin-top:0">Cumul de toutes les écritures jusqu\'au 31/12/' + year + '.</p>' + (rows.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Compte</th><th class="num">Total débit</th><th class="num">Total crédit</th><th class="num">Solde débiteur</th><th class="num">Solde créditeur</th></tr></thead><tbody>' +
+        rows.map(r => '<tr><td>' + r.acc + ' — ' + esc(NF.accountName(r.acc)) + '</td><td class="num">' + m(r.d) + '</td><td class="num">' + m(r.c) + '</td><td class="num">' + cell(R(Math.max(0, r.d - r.c))) + '</td><td class="num">' + cell(R(Math.max(0, r.c - r.d))) + '</td></tr>').join('') +
+        '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(td) + '</td><td class="num">' + m(tc) + '</td><td class="num">' + m(rows.reduce((a, r) => a + Math.max(0, r.d - r.c), 0)) + '</td><td class="num">' + m(rows.reduce((a, r) => a + Math.max(0, r.c - r.d), 0)) + '</td></tr></tfoot></table></div>' +
+        '<p class="small" style="color:' + (Math.abs(td - tc) < 1 ? 'var(--ok,#0a7a3d)' : 'var(--bad)') + '">' + (Math.abs(td - tc) < 1 ? '✔ Total débit = total crédit : la comptabilité est équilibrée.' : '⚠ Écart de ' + m(td - tc) + ' entre débit et crédit.') + '</p>' : '<div class="empty"><p>Aucune écriture.</p></div>') + '</div>';
+      csv = [['Compte', 'Intitulé', 'Débit', 'Crédit', 'Solde débiteur', 'Solde créditeur'], rows.map(r => [r.acc, NF.accountName(r.acc), NF.csvNum(r.d, 2), NF.csvNum(r.c, 2), NF.csvNum(Math.max(0, r.d - r.c), 2), NF.csvNum(Math.max(0, r.c - r.d), 2)])];
+    }
+
+    if (tab === 'resultat') {
+      const rows = balances(entries, from, to), prod = rows.filter(r => r.acc[0] === '7').map(r => ({ ...r, v: R(r.c - r.d) })), chg = rows.filter(r => r.acc[0] === '6').map(r => ({ ...r, v: R(r.d - r.c) }));
+      const tp = prod.reduce((a, r) => a + r.v, 0), tch = chg.reduce((a, r) => a + r.v, 0), res = R(tp - tch);
+      const tbl = (title, list, tot) => '<div class="card"><h2>' + title + '</h2>' + (list.length ? '<table class="tbl"><tbody>' + list.map(r => '<tr><td>' + r.acc + ' — ' + esc(NF.accountName(r.acc)) + '</td><td class="num">' + m(r.v) + '</td></tr>').join('') + '</tbody><tfoot><tr><td>Total</td><td class="num">' + m(tot) + '</td></tr></tfoot></table>' : '<p class="muted">Aucune écriture.</p>') + '</div>';
+      body = '<div class="card"><h2 style="color:' + (res < 0 ? 'var(--bad)' : 'inherit') + '">' + (res >= 0 ? 'Bénéfice' : 'Perte') + ' de ' + year + ' : ' + m(Math.abs(res)) + '</h2><p class="muted small" style="margin:0">Produits hors taxes moins charges hors TVA récupérable. Le matériel acheté est traité comme un bien durable et non comme une charge ; les amortissements ne sont pas calculés.</p></div>' +
+        '<div class="dash">' + tbl('Produits (classe 7)', prod, tp) + tbl('Charges (classe 6)', chg, tch) + '</div>';
+      csv = [['Type', 'Compte', 'Intitulé', 'Montant'], [...prod.map(r => ['Produit', r.acc, NF.accountName(r.acc), NF.csvNum(r.v, 2)]), ...chg.map(r => ['Charge', r.acc, NF.accountName(r.acc), NF.csvNum(r.v, 2)]), ['Résultat', '', '', NF.csvNum(res, 2)]]];
+    }
+
+    if (tab === 'bilan') {
+      const rows = balances(entries, null, to), A = [], P = [];
+      const ASSET = n => /^(2|411|4452|5)/.test(n);
+      rows.filter(r => r.acc[0] !== '6' && r.acc[0] !== '7').forEach(r => {
+        const bal = R(r.d - r.c), label = r.acc + ' — ' + NF.accountName(r.acc);
+        if (ASSET(r.acc)) (bal >= 0 ? A : P).push({ label: bal >= 0 ? label : label + ' (créditeur)', v: Math.abs(bal) });
+        else (bal <= 0 ? P : A).push({ label: bal <= 0 ? label : label + ' (débiteur)', v: Math.abs(bal) });
+      });
+      const res = R(rows.filter(r => r.acc[0] === '7').reduce((a, r) => a + r.c - r.d, 0) - rows.filter(r => r.acc[0] === '6').reduce((a, r) => a + r.d - r.c, 0));
+      if (res >= 0) P.push({ label: 'Résultat cumulé (bénéfice)', v: res }); else A.push({ label: 'Résultat cumulé (perte)', v: -res });
+      const ta = R(A.reduce((a, r) => a + r.v, 0)), tp = R(P.reduce((a, r) => a + r.v, 0));
+      const side = (title, list, tot) => '<div class="card"><h2>' + title + '</h2>' + (list.length ? '<table class="tbl"><tbody>' + list.map(r => '<tr><td>' + esc(r.label) + '</td><td class="num">' + m(r.v) + '</td></tr>').join('') + '</tbody><tfoot><tr><td>Total ' + title.toLowerCase() + '</td><td class="num">' + m(tot) + '</td></tr></tfoot></table>' : '<p class="muted">Rien à afficher.</p>') + '</div>';
+      body = '<div class="card"><p class="muted small" style="margin:0">Situation au 31/12/' + year + ', construite uniquement à partir de vos factures, règlements et dépenses. <strong>Ce n\'est pas un bilan légal</strong> : le capital, les emprunts, les stocks, les amortissements et les soldes d\'ouverture ne sont pas gérés. Faites établir vos états financiers par un comptable.</p></div>' +
+        '<div class="dash">' + side('Actif', A, ta) + side('Passif', P, tp) + '</div>' +
+        '<p class="small" style="color:' + (Math.abs(ta - tp) < 1 ? 'var(--ok,#0a7a3d)' : 'var(--bad)') + '">' + (Math.abs(ta - tp) < 1 ? '✔ Actif = passif : la situation est équilibrée.' : '⚠ Écart de ' + m(ta - tp) + ' entre actif et passif.') + '</p>';
+      csv = [['Côté', 'Libellé', 'Montant'], [...A.map(r => ['Actif', r.label, NF.csvNum(r.v, 2)]), ...P.map(r => ['Passif', r.label, NF.csvNum(r.v, 2)])]];
+    }
+
+    NF.render('<div class="page-head"><h1>Comptabilité</h1><div class="actions"><label class="sr" for="ac-year">Année</label><select id="ac-year" style="width:auto">' + years.map(y => '<option' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select>' +
+      '<button class="btn" data-act="csv">' + icon('download') + 'Exporter en CSV</button></div></div>' +
+      '<nav class="tabs" aria-label="Comptabilité">' + TABS.map(([k, l]) => '<a href="#comptabilite-' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</a>').join('') + '</nav>' +
+      '<div class="stack-gap">' + body + '</div>' +
+      '<p class="small muted" style="margin-top:16px">Comptabilité simplifiée générée automatiquement (plan inspiré du SYSCOHADA) en ' + esc(NF.cur(cur).label) + '. Elle ne remplace pas la tenue des comptes par un professionnel.</p>', 'rapports');
+    $('#ac-year').addEventListener('change', e => { NF.accYear = +e.target.value; NF.route(); });
+    $('#ac-journal')?.addEventListener('change', e => { st.journal = e.target.value; NF.route(); });
+    $('#ac-acc')?.addEventListener('change', e => { st.acc = e.target.value; NF.route(); });
+    NF.root.addEventListener('click', e => { if (e.target.closest('[data-act=csv]') && csv) NF.download('comptabilite-' + tab + '-' + year + '.csv', NF.csv(csv[0], csv[1]), 'text/csv;charset=utf-8'); });
+  };
+}
+</script>
 <script>/* Générateur de facture — paramètres du compte, sauvegarde, démonstration */
 {
   const NF = window.NF;
@@ -4627,13 +4847,17 @@ window.NF = window.NF || {};
   const zonesWith = tz => { const z = NF.zones(); return tz && !z.some(x => x[0] === tz) ? [...z, [tz, tz]] : z; };
   const GROUPS = [
     ['compte', 'Votre compte'], ['entreprise', 'Entreprise et logo'], ['options', 'Options par défaut'], ['impression', "Paramètres d'impression"],
-    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
+    ['organisation', 'Services et entrepôts'], ['numerotation', 'Numérotation des documents'], ['email', 'Envoi par e-mail'], ['relances', 'Relances'], ['formats', 'Formats des documents'], ['societes', 'Mes sociétés'], ['equipe', 'Équipe et droits'], ['sauvegarde', 'Sauvegarde et import'],
   ];
   const TITLES = Object.fromEntries(GROUPS);
 
   // Éditeurs et lecteurs : pas de paramètres, seulement leur accès et leur mot de passe
   const myAccess = () => {
     const acc = NF.state.account, role = NF.role();
+    if (NF.profile) {
+      NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(NF.profile.name) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur « ' + esc(NF.state.settings.company?.name || acc.name) + ' »</p><p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres sont réservés au propriétaire et aux administrateurs.') + '</p><div class="toolbar"><button class="btn pri" id="pf-switch">Changer de profil</button></div></div>', 'parametres');
+      $('#pf-switch').addEventListener('click', () => NF.leaveProfile()); return;
+    }
     NF.render('<div class="page-head"><h1>Mon accès</h1></div><div class="card" style="max-width:640px"><h2>' + esc(acc.memberName || acc.email) + '</h2><p><span class="badge ok">' + esc(NF.ROLE_LABELS[role]) + '</span> sur le compte « ' + esc(acc.name) + ' »</p>' +
       '<p class="muted">' + (role === 'viewer' ? 'Vous pouvez consulter les documents, les contacts, les produits et les rapports, mais pas les modifier.' : 'Vous pouvez créer et modifier les documents, contacts, produits et dépenses. Les paramètres du compte sont réservés au propriétaire et aux administrateurs.') + '</p></div>' +
       '<form class="card" id="pw-form" style="max-width:640px" novalidate><h2>Changer mon mot de passe</h2><div class="grid g2">' + NF.input('pw-old', 'Mot de passe actuel', '', { type: 'password' }) + '<span></span>' + NF.input('pw-new', 'Nouveau mot de passe (8 caractères minimum)', '', { type: 'password' }) + NF.input('pw-new2', 'Confirmer le nouveau mot de passe', '', { type: 'password' }) +
@@ -4794,8 +5018,14 @@ window.NF = window.NF || {};
         (whs.length ? '<table class="tbl"><thead><tr><th>Nom</th><th></th></tr></thead><tbody>' + whs.map((w, i) => '<tr><td><strong>' + esc(w.name) + '</strong>' + (i === 0 ? ' <span class="badge">Principal</span>' : '') + '</td><td class="act"><button type="button" class="btn sm" data-act="wh-edit" data-id="' + w.id + '">Renommer</button> <button type="button" class="btn sm danger" data-act="wh-del" data-id="' + w.id + '">Supprimer</button></td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun entrepôt : le stock de chaque produit est global.</p>') +
         '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn pri" data-act="wh-new">' + icon('plus') + 'Ajouter un entrepôt</button></div></div>';
     }
+    if (tab === 'societes') {
+      if (NF.backend.mode === 'cloud') body = '<div class="card"><h2>Mes sociétés</h2><p class="muted">Plusieurs sociétés ne sont pas disponibles dans cette version hébergée : utilisez le fichier de l\'application ou le serveur.</p></div>';
+      else body = '<div class="card"><h2>Mes sociétés</h2><p class="muted small" style="margin-top:-6px">Gérez plusieurs entreprises avec la même connexion. Chaque société a <strong>ses propres</strong> factures, clients, produits, dépenses, numérotation et paramètres ; rien n\'est mélangé. Pour passer de l\'une à l\'autre, cliquez sur « Ouvrir ».</p><div id="co-list" class="muted">Chargement…</div></div>' +
+        (NF.can('owner') ? '<form class="card" id="co-form" novalidate><h2>Ajouter une société</h2><div class="grid g2">' + NF.input('co-name', 'Nom de la société', '', { req: true }) + NF.select('co-market', 'Pays', NF.marketList(), s.market) + '</div><p class="err" id="co-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Créer la société</button></div></form>' : '<div class="card"><p class="muted">Seul le propriétaire du compte peut gérer les sociétés.</p></div>');
+    }
     if (tab === 'equipe') {
-      if (NF.backend.mode !== 'server') {
+      if (NF.backend.mode !== 'server' && NF.backend.mode !== 'cloud') body = NF.localTeamHtml();
+      else if (NF.backend.mode !== 'server') {
         body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
       } else {
         const owner = NF.can('owner');
@@ -4886,6 +5116,22 @@ window.NF = window.NF || {};
           if (!(await NF.confirm("Supprimer l'entrepôt", rest.length ? 'Son stock est rattaché à « ' + rest[0].name + ' » (premier entrepôt restant).' : 'Plus aucun entrepôt : le stock de chaque produit redevient global (somme de tous les mouvements).', { ok: 'Supprimer', danger: true }))) return;
           s.warehouses = rest; await persist('Entrepôt supprimé.');
         }
+      });
+    }
+    if (tab === 'equipe' && NF.backend.mode !== 'server' && NF.backend.mode !== 'cloud') NF.localTeamBind();
+    if (tab === 'societes' && NF.backend.mode !== 'cloud') {
+      const box = $('#co-list');
+      const load = async () => {
+        let list = []; try { list = await NF.companies.list(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger les sociétés.'; return; }
+        box.innerHTML = '<table class="tbl"><thead><tr><th>Société</th><th></th></tr></thead><tbody>' + list.map(c => '<tr><td><strong>' + esc(c.name) + '</strong>' + (c.main ? ' <span class="badge">Principale</span>' : '') + (c.current ? ' <span class="badge">Ouverte</span>' : '') + '</td><td class="act">' + (c.current ? '' : '<button type="button" class="btn sm pri" data-open="' + c.id + '">Ouvrir</button>') + '</td></tr>').join('') + '</tbody></table>';
+      };
+      load();
+      box.addEventListener('click', async e => { const b = e.target.closest('[data-open]'); if (!b) return; try { await NF.companies.switchTo(b.dataset.open); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); } });
+      $('#co-form')?.addEventListener('submit', async e => {
+        e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#co-err').textContent = m; };
+        if (v['co-name'].trim().length < 2) return er('Indiquez le nom de la société.');
+        try { await NF.companies.add(v['co-name'], v['co-market']); } catch (ex) { return er(ex.message || 'Échec.'); }
+        er(''); e.target.reset(); NF.toast('Société créée. Cliquez sur « Ouvrir » pour y travailler.', 'ok'); load();
       });
     }
     if (tab === 'equipe' && NF.backend.mode === 'server') {
@@ -5278,6 +5524,112 @@ window.NF = window.NF || {};
   };
 }
 </script>
+<script>/* Générateur de facture — profils locaux (plusieurs personnes sur le même appareil, sans serveur)
+   Chaque personne a un code PIN et un rôle (administrateur, éditeur, lecteur). Le propriétaire garde le mot de passe du compte.
+   ATTENTION : en mode local, les données sont dans le navigateur ; les profils organisent le travail et évitent les erreurs,
+   mais ne protègent pas contre quelqu'un qui maîtrise l'ordinateur. Pour une vraie sécurité, utilisez le serveur. */
+{
+  const NF = window.NF;
+  const { $, esc, icon } = NF;
+  const isLocal = () => NF.backend && NF.backend.mode !== 'server' && NF.backend.mode !== 'cloud';
+  const KEY = () => 'nosfacture:profile:' + (NF.state?.account?.id || '');
+  const store = () => { try { return window.sessionStorage; } catch (e) { return null; } };
+
+  NF.profile = null;
+  NF.localUsers = () => (isLocal() && NF.state?.settings?.localUsers) || [];
+  NF.profilesOn = () => NF.localUsers().length > 0;
+  NF.role = () => NF.profile?.role || NF.state?.account?.role || 'owner';
+
+  // Faut-il afficher l'écran « Qui êtes-vous ? »
+  NF.profileGate = () => {
+    if (!NF.state || !NF.profilesOn()) { NF.profile = null; return false; }
+    if (NF.profile) return false;
+    const id = store()?.getItem(KEY());
+    if (id === 'owner') { NF.profile = { id: 'owner', role: 'owner', name: 'Propriétaire' }; return false; }
+    const u = NF.localUsers().find(x => x.id === id);
+    if (u) { NF.profile = { id: u.id, role: u.role, name: u.name }; return false; }
+    return true;
+  };
+  NF.setProfile = p => { NF.profile = p; try { store()?.setItem(KEY(), p.id); } catch (e) { } };
+  NF.leaveProfile = () => { NF.profile = null; try { store()?.removeItem(KEY()); } catch (e) { } NF.route(); };
+  NF.pinHash = (pin, salt) => NF.hashPassword(String(pin), salt);
+
+  const tries = {};
+  const locked = id => (tries[id]?.until || 0) > Date.now();
+  const fail = id => { const t = tries[id] = tries[id] || { n: 0, until: 0 }; if (++t.n >= 5) { t.n = 0; t.until = Date.now() + 30000; } };
+
+  NF.views.profile = function () {
+    const users = NF.localUsers();
+    NF.renderBare('<div class="auth"><div class="auth-card" id="pf"><div class="auth-body"><h1>QUI ÊTES-VOUS ?</h1><p class="lead">Choisissez votre profil pour ouvrir « ' + esc(NF.state.settings.company?.name || NF.state.account.name) + ' ».</p>' +
+      '<div class="stack-gap">' +
+      users.map(u => '<button type="button" class="btn" style="width:100%;justify-content:space-between;margin-bottom:8px" data-pf="' + u.id + '"><strong>' + esc(u.name) + '</strong><span class="badge">' + esc(NF.ROLE_LABELS[u.role]) + '</span></button>').join('') +
+      '<button type="button" class="btn pri" style="width:100%;justify-content:space-between" data-pf="owner"><strong>Propriétaire</strong><span class="badge">Mot de passe du compte</span></button></div>' +
+      '<form id="pf-form" hidden novalidate style="margin-top:14px"><div class="field"><label for="pf-code" id="pf-label">Code PIN</label><input id="pf-code" type="password" inputmode="numeric" autocomplete="off"></div><p class="err" id="pf-err" role="alert"></p>' +
+      '<div class="toolbar"><button class="btn pri" type="submit">Ouvrir</button><button type="button" class="btn" id="pf-back">Retour</button></div></form>' +
+      '</div><div class="auth-foot"><button type="button" class="linklike" id="pf-logout">Se déconnecter</button></div></div></div>');
+    let who = null;
+    NF.root.addEventListener('click', e => {
+      const b = e.target.closest('[data-pf]');
+      if (b) {
+        who = b.dataset.pf; $('#pf-form').hidden = false; $('#pf-err').textContent = ''; $('#pf-code').value = '';
+        $('#pf-label').textContent = who === 'owner' ? 'Mot de passe du compte' : 'Code PIN de ' + users.find(u => u.id === who).name;
+        $('#pf-code').type = 'password'; $('#pf-code').inputMode = who === 'owner' ? 'text' : 'numeric'; $('#pf-code').focus(); return;
+      }
+      if (e.target.closest('#pf-back')) { who = null; $('#pf-form').hidden = true; }
+      if (e.target.closest('#pf-logout')) NF.auth.logout();
+    });
+    $('#pf-form').addEventListener('submit', async e => {
+      e.preventDefault(); if (!who) return;
+      const er = m => { $('#pf-err').textContent = m; }, code = $('#pf-code').value;
+      if (locked(who)) return er('Trop d\'essais : patientez 30 secondes.');
+      let okc = false, p;
+      if (who === 'owner') { okc = await NF.auth.check(NF.state.account, code).catch(() => false); p = { id: 'owner', role: 'owner', name: 'Propriétaire' }; }
+      else { const u = users.find(x => x.id === who); okc = (await NF.pinHash(code, u.salt)) === u.hash; p = { id: u.id, role: u.role, name: u.name }; }
+      if (!okc) { fail(who); return er(who === 'owner' ? 'Mot de passe incorrect.' : 'Code PIN incorrect.'); }
+      NF.setProfile(p); location.hash = '#tableau-de-bord'; NF.route();
+    });
+  };
+
+  // Réglages : liste des profils (réservé au propriétaire)
+  NF.localTeamHtml = function () {
+    const owner = NF.can('owner'), users = NF.localUsers();
+    return '<div class="card"><h2>Profils sur cet appareil</h2><p class="muted small" style="margin-top:-6px">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
+      (users.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ['viewer', 'editor', 'admin'].map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' + (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Nouveau PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' +
+      (owner ? '<form class="card" id="lu-form" novalidate><h2>Ajouter un profil</h2><div class="grid g2">' + NF.input('lu-name', 'Nom', '', { req: true }) + NF.input('lu-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) +
+        NF.select('lu-role', 'Rôle', [['viewer', 'Lecteur (consultation)'], ['editor', 'Éditeur (documents, contacts, produits, dépenses)'], ['admin', 'Administrateur (aussi les paramètres)']], 'editor') + '</div><p class="err" id="lu-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div></form>' : '<div class="card"><p class="muted">Seul le propriétaire gère les profils.</p></div>');
+  };
+  NF.localTeamBind = function () {
+    const save = async fn => { if (!NF.profile) NF.setProfile({ id: 'owner', role: 'owner', name: 'Propriétaire' }); const s = NF.clone(NF.state.settings); s.localUsers = s.localUsers || []; fn(s.localUsers); await NF.data.saveSettings(s); NF.route(); };
+    $('#lu-form')?.addEventListener('submit', async e => {
+      e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#lu-err').textContent = m; };
+      if (!v['lu-name'].trim()) return er('Indiquez le nom.');
+      if (!/^\d{4,8}$/.test(v['lu-pin'])) return er('Le code PIN doit contenir 4 à 8 chiffres.');
+      if (NF.localUsers().some(u => u.name.toLowerCase() === v['lu-name'].trim().toLowerCase())) return er('Ce nom existe déjà.');
+      const salt = NF.makeSalt(), hash = await NF.pinHash(v['lu-pin'], salt);
+      await save(l => l.push({ id: NF.uid(), name: v['lu-name'].trim(), role: v['lu-role'], salt, hash }));
+      NF.toast('Profil ajouté. Il apparaîtra à la prochaine ouverture.', 'ok');
+    });
+    NF.root.addEventListener('change', async e => { const sel = e.target.closest('[data-lu-role]'); if (sel) await save(l => { l.find(u => u.id === sel.dataset.luRole).role = sel.value; }); });
+    NF.root.addEventListener('click', async e => {
+      const rm = e.target.closest('[data-lu-rm]'), pin = e.target.closest('[data-lu-pin]');
+      if (rm) { if (await NF.confirm('Retirer ce profil', 'Cette personne ne pourra plus ouvrir la société ; ses documents restent.', { ok: 'Retirer', danger: true })) await save(l => { l.splice(l.findIndex(u => u.id === rm.dataset.luRm), 1); }); }
+      if (pin) {
+        NF.modal({ title: 'Nouveau code PIN', body: '<form id="np-form" novalidate>' + NF.input('np-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) + '<p class="err" id="np-err" role="alert"></p></form>',
+          foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="np-ok">Enregistrer</button>',
+          onOpen: el => {
+            const go = async () => {
+              const v = el.querySelector('#np-pin').value;
+              if (!/^\d{4,8}$/.test(v)) { el.querySelector('#np-err').textContent = 'Le code PIN doit contenir 4 à 8 chiffres.'; return; }
+              const salt = NF.makeSalt(), hash = await NF.pinHash(v, salt);
+              NF.closeModal(); await save(l => { Object.assign(l.find(u => u.id === pin.dataset.luPin), { salt, hash }); }); NF.toast('Code PIN modifié.', 'ok');
+            };
+            el.querySelector('#np-ok').addEventListener('click', go); el.querySelector('#np-form').addEventListener('submit', e => { e.preventDefault(); go(); });
+          } });
+      }
+    });
+  };
+}
+</script>
 <script>/* Générateur de facture — relevé de compte client, prise en main, aide */
 {
   const NF = window.NF;
@@ -5581,31 +5933,31 @@ window.NF = window.NF || {};
     const s = NF.state.settings, co = NF.docSeller(doc, s), cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
     const cur = doc.currency || s.currency, t = doc.totals || NF.calc(doc), dec = NF.cur(cur).dec;
     const m = n => NF.money(n, cur);
-    const narrow = mm <= 58;
+    const narrow = mm <= 58, L = x => NF.docTr(doc, x);
     const sep = '<div class="sep"></div>';
     const lines = (doc.items || []).filter(l => !l.kind && (l.name || NF.toNum(l.price))).map(l => {
       const lc = NF.lineCalc(l, false);
       return '<div class="ln"><div class="nm">' + esc(l.name || '') + '</div><div class="row"><span>' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + (l.unit ? ' ' + esc(l.unit) : '') + ' × ' + NF.num(l.price, dec) + (NF.toNum(l.discount) ? ' (−' + NF.pct(l.discount) + ')' : '') + '</span><b>' + NF.num(lc.ht, dec) + '</b></div></div>';
     }).join('');
-    const pays = (doc.payments || []).map(p => '<div class="row"><span>' + esc(NF.fdate(p.date)) + ' · ' + esc(p.method || 'Paiement') + '</span><span>' + m(p.amount) + '</span></div>').join('');
+    const pays = (doc.payments || []).map(p => '<div class="row"><span>' + esc(NF.fdate(p.date)) + ' · ' + esc(p.method || L('Paiement')) + '</span><span>' + m(p.amount) + '</span></div>').join('');
     const addr = [co.address, [co.postal, co.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const css = '.tk{box-sizing:border-box;width:' + mm + 'mm;background:#fff;padding:' + (narrow ? '2mm 2.5mm' : '3mm 4mm') + ';font:' + (narrow ? '11px' : '12.5px') + '/1.35 "Courier New",ui-monospace,Menlo,monospace;color:#000}' +
       '.tk *{box-sizing:border-box}.tk .c{text-align:center}.tk .co{font-size:1.2em;font-weight:700;text-transform:uppercase}.tk .sep{border-top:1px dashed #000;margin:6px 0}' +
       '.tk .row{display:flex;justify-content:space-between;gap:6px}.tk .row>span:first-child{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}.tk .row>span:last-child,.tk .row>b{flex:none}.tk .row b,.tk .row span:last-child{white-space:nowrap}.tk .nm{font-weight:700;word-break:break-word}.tk .ln{margin:3px 0}' +
       '.tk .tot{font-size:1.25em;font-weight:700}.tk .sm{font-size:.9em}.tk .stamp{margin:6px 0;text-align:center;font-weight:700;border:2px solid #000;padding:2px}';
     const inner = '<div class="c"><div class="co">' + esc(co.name || '') + '</div>' + (addr ? '<div>' + esc(addr) + '</div>' : '') +
-      (co.phone ? '<div>Tél. ' + esc(co.phone) + '</div>' : '') + (co.ncc ? '<div>' + esc(NF.taxShort ? NF.taxShort() : 'NCC') + ' : ' + esc(co.ncc) + '</div>' : '') + '</div>' + sep +
-      '<div class="c"><b>' + esc(T.label.toUpperCase()) + '</b><br>N° ' + esc(doc.number || '') + '</div>' +
+      (co.phone ? '<div>' + L('Tél. ') + esc(co.phone) + '</div>' : '') + (co.ncc ? '<div>' + esc(NF.taxShort ? NF.taxShort() : 'NCC') + ' : ' + esc(co.ncc) + '</div>' : '') + '</div>' + sep +
+      '<div class="c"><b>' + esc(NF.typeLabel(doc).toUpperCase()) + '</b><br>' + L('N° ') + esc(doc.number || '') + '</div>' +
       '<div class="row sm"><span>' + esc(NF.fdate(doc.issueDate)) + '</span><span>' + esc(doc.place || '') + '</span></div>' +
-      (cl.name ? '<div class="sm">Client : ' + esc(cl.name) + (cl.phone || cl.mobile ? ' · ' + esc(cl.mobile || cl.phone) : '') + '</div>' : '') + sep +
+      (cl.name ? '<div class="sm">' + L('Client : ') + esc(cl.name) + (cl.phone || cl.mobile ? ' · ' + esc(cl.mobile || cl.phone) : '') + '</div>' : '') + sep +
       lines + sep +
-      (t.discount > 0 ? '<div class="row"><span>Sous-total</span><span>' + m(t.gross) + '</span></div><div class="row"><span>Remise ' + NF.pct(t.gd) + '</span><span>-' + m(t.discount) + '</span></div>' : '') +
-      (doc.vatEnabled ? '<div class="row"><span>Total HT</span><span>' + m(t.ht) + '</span></div><div class="row"><span>TVA</span><span>' + m(t.tva) + '</span></div>' : '') +
-      '<div class="row tot"><span>' + (doc.vatEnabled ? 'TOTAL TTC' : 'TOTAL') + '</span><span>' + m(t.ttc) + '</span></div>' +
-      (pays ? sep + pays + '<div class="row"><b>Reste à payer</b><b>' + m(t.rest) + '</b></div>' : '') +
-      (t.paid >= t.ttc && t.ttc > 0 ? '<div class="stamp">PAYÉ</div>' : '') + sep +
-      '<div class="c sm">' + esc((doc.notes || s.notes || 'Merci pour votre confiance.').split('\n')[0]) + '</div><div class="c sm">&nbsp;</div>';
-    return { css, inner, title: T.label + ' ' + (doc.number || '') };
+      (t.discount > 0 ? '<div class="row"><span>' + L('Sous-total') + '</span><span>' + m(t.gross) + '</span></div><div class="row"><span>' + L('Remise ') + NF.pct(t.gd) + '</span><span>-' + m(t.discount) + '</span></div>' : '') +
+      (doc.vatEnabled ? '<div class="row"><span>' + L('Total HT') + '</span><span>' + m(t.ht) + '</span></div><div class="row"><span>' + L('TVA') + '</span><span>' + m(t.tva) + '</span></div>' : '') +
+      '<div class="row tot"><span>' + L(doc.vatEnabled ? 'TOTAL TTC' : 'TOTAL') + '</span><span>' + m(t.ttc) + '</span></div>' +
+      (pays ? sep + pays + '<div class="row"><b>' + L('Reste à payer') + '</b><b>' + m(t.rest) + '</b></div>' : '') +
+      (t.paid >= t.ttc && t.ttc > 0 ? '<div class="stamp">' + L('PAYÉ') + '</div>' : '') + sep +
+      '<div class="c sm">' + esc(L(doc.notes || s.notes || 'Merci pour votre confiance.').split('\n')[0]) + '</div><div class="c sm">&nbsp;</div>';
+    return { css, inner, title: NF.typeLabel(doc) + ' ' + (doc.number || '') };
   };
   NF.ticketHtml = function (doc, mm = 80) {
     const p = NF.ticketParts(doc, mm);
@@ -5728,7 +6080,9 @@ window.NF = window.NF || {};
       '<p>Plusieurs personnes peuvent travailler sur le même compte, chacune avec son adresse e-mail et son mot de passe. Cette fonction demande le <strong>serveur</strong> de l\'application ; avec le fichier seul ou l\'artifact, les données ne sont accessibles qu\'à vous.</p>' +
       '<h2>Ajouter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
       '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
-      '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>', []],
+      '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>' +
+      '<h2>Sans serveur : les profils sur l\'appareil</h2><p>Sans serveur, Mon compte → <strong>Équipe et droits</strong> propose des <strong>profils avec code PIN</strong> (4 à 8 chiffres) : administrateur, éditeur ou lecteur. À l\'ouverture, l\'application demande « Qui êtes-vous ? » ; le propriétaire se reconnaît avec le mot de passe du compte. « Changer de profil » est dans le menu de votre adresse e-mail.</p>' +
+      '<div class="d-tip"><strong>Limite</strong> Sans serveur, les données restent dans le navigateur : les profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</div>', []],
     ['remise', 'Ventes', 'Remise globale, note interne et états', "Remise sur tout le document, mémo privé, menu d'état.",
       '<h2>Remise globale</h2><p>Dans « Plus d\'options », saisissez <strong>Remise globale (%)</strong>. Elle s\'applique à tout le document, après les remises de ligne : le document affiche le sous-total, la remise puis le total, et la TVA de chaque taux est réduite dans la même proportion.</p>' +
       '<h2>Note interne</h2><p>Un mémo pour vous et votre équipe (« client à relancer par téléphone »…). Elle apparaît sur la page du document dans l\'application, <strong>jamais</strong> sur le PDF, l\'impression ni les envois.</p>' +
@@ -5737,6 +6091,14 @@ window.NF = window.NF || {};
       '<h2>Rapport de TVA</h2><p>Rapports → <strong>TVA</strong> : la TVA collectée sur vos factures (moins les avoirs) par mois et par taux, la TVA récupérable de vos dépenses, et la TVA à reverser (ou le crédit de TVA) pour l\'exercice choisi. Pour que les dépenses comptent, indiquez le taux de TVA récupérable dans chaque dépense.</p>' +
       '<div class="d-tip"><strong>À savoir</strong> Le rapport compte la TVA à la date de chaque document. Il est indicatif : confirmez la méthode et les taux avec votre administration fiscale ou votre comptable.</div>' +
       '<h2>Échéancier</h2><p>Rapports → <strong>Échéancier</strong> : les factures non réglées classées par date d\'échéance (en retard, cette semaine, 8 à 14 jours, jusqu\'à plus de 60 jours), les dépenses à payer et le solde prévisionnel. Chaque facture est un lien vers son document.</p>', []],
+    ['comptabilite', 'Gestion', 'Comptabilité simplifiée', "Journal, grand livre, balance, résultat et bilan simplifié.",
+      '<p>Le menu <strong>Règlements et suivi → Comptabilité</strong> construit automatiquement vos écritures à partir de ce que vous saisissez déjà : factures, avoirs, règlements reçus et dépenses. Vous n\'avez rien à ressaisir.</p>' +
+      '<h2>Les cinq états</h2><ul><li><strong>Journal</strong> : toutes les écritures par date, filtrables par journal (ventes, achats, caisse, banque, Mobile Money).</li><li><strong>Grand livre</strong> : le détail d\'un compte avec son solde qui évolue.</li><li><strong>Balance</strong> : le total de chaque compte, avec une vérification « débit = crédit ».</li><li><strong>Compte de résultat</strong> : produits moins charges = bénéfice ou perte de l\'année.</li><li><strong>Bilan simplifié</strong> : ce que vous possédez (clients, caisse, banque, Mobile Money, matériel) et ce que vous devez (fournisseurs, TVA).</li></ul>' +
+      '<h2>Comment les écritures sont créées</h2><p>Une facture débite le compte client et crédite les ventes et la TVA collectée ; un règlement débite la caisse, la banque ou le Mobile Money selon le mode de paiement ; une dépense débite la charge (et la TVA récupérable) et crédite le fournisseur, puis le règlement de la dépense solde le fournisseur.</p>' +
+      '<div class="d-tip"><strong>Limites à connaître</strong> Ce n\'est pas une comptabilité légale : pas de capital, d\'emprunts, de stocks, d\'amortissements ni de soldes d\'ouverture. Le plan comptable est inspiré du SYSCOHADA mais simplifié. Utilisez ces états pour piloter et pour préparer le travail de votre comptable, qui doit établir vos états financiers officiels.</div>', []],
+    ['societes', 'Compte', 'Plusieurs sociétés', "Gérer plusieurs entreprises avec la même connexion.",
+      '<p>Dans <strong>Mon compte → Mes sociétés</strong>, ajoutez une autre entreprise (« Boutique Deux », un deuxième magasin…). Chaque société a ses propres factures, clients, produits, dépenses, numérotation, logo et paramètres : rien n\'est mélangé.</p>' +
+      '<ul><li>Cliquez sur <strong>Ouvrir</strong> pour passer d\'une société à l\'autre sans ressaisir le mot de passe.</li><li>Toutes les sociétés partagent la connexion du compte principal (même adresse e-mail, même mot de passe). Jusqu\'à 10 sociétés avec le serveur.</li><li>Avec le serveur, chaque société a sa propre équipe de collaborateurs.</li></ul>', []],
     ['sauvegarde', 'Compte', 'Sauvegarde et données', 'Exporter, restaurer et comprendre où sont stockées vos données.',
       '<p><strong>Mon compte → Sauvegarde</strong> permet de télécharger une copie complète de vos données (fichier JSON) et de la restaurer ailleurs.</p>' +
       ul(['Selon la version, les données sont enregistrées <strong>dans votre navigateur</strong>, sur un serveur ou dans un espace privé : le pied de page l\'indique.', 'Quand les données sont dans le navigateur, effacer les données du site les supprime : faites une sauvegarde régulière.', 'La démonstration se supprime séparément (« Supprimer la démonstration »).']), [["sauvegarde", "Sauvegarde : télécharger ou restaurer une copie de vos données."]]],
@@ -5859,8 +6221,9 @@ window.NF = window.NF || {};
     [/^nouveau-contact$/, () => NF.views.contactEdit(null)],
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
+    [/^comptabilite(?:-(journal|grandlivre|balance|resultat|bilan))?$/, m => NF.views.accounting(m[1] || 'journal')],
     [/^rapports(?:-(ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
-    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
+    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|societes|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],
     [/^documentation(?:-([a-z0-9-]+))?$/, m => NF.views.docs(m[1])],
@@ -5880,6 +6243,7 @@ window.NF = window.NF || {};
       NF.afterLogin = PUBLIC.includes(h) || !h ? '' : '#' + h;
       return go(accs.length ? '#connexion' : '#inscription');
     }
+    if (NF.profileGate()) return NF.views.profile();
     if (!h || PUBLIC.includes(h)) {
       const next = NF.afterLogin; NF.afterLogin = '';
       return go(next || '#tableau-de-bord');

@@ -33,6 +33,8 @@ const openDb = dataDir => {
 `);
   // Bases créées avant les membres d'équipe : ajoute la colonne member_id aux sessions
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(c => c.name === 'member_id')) db.exec('ALTER TABLE sessions ADD COLUMN member_id TEXT');
+  // Bases créées avant les sociétés multiples : colonne parent_id (société rattachée à un compte principal)
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'parent_id')) db.exec('ALTER TABLE accounts ADD COLUMN parent_id TEXT');
   db.exec('PRAGMA busy_timeout = 5000');
   return db;
 };

@@ -29,6 +29,9 @@ const q = {
   accUpdate: db.prepare('UPDATE accounts SET email = ?, name = ? WHERE id = ?'),
   accPass: db.prepare('UPDATE accounts SET pass = ? WHERE id = ?'),
   accDelete: db.prepare('DELETE FROM accounts WHERE id = ?'),
+  accGroup: db.prepare('SELECT id, name, parent_id FROM accounts WHERE id = ? OR parent_id = ? ORDER BY created_at'),
+  accChildInsert: db.prepare('INSERT INTO accounts (id, email, name, pass, referral, created_at, parent_id) VALUES (?,?,?,?,?,?,?)'),
+  accDeleteChildren: db.prepare('DELETE FROM accounts WHERE parent_id = ?'),
   sesInsert: db.prepare('INSERT INTO sessions (token, account_id, expires_at, created_at, member_id) VALUES (?,?,?,?,?)'),
   memByEmail: db.prepare('SELECT * FROM members WHERE email = ?'),
   memById: db.prepare('SELECT * FROM members WHERE id = ?'),
@@ -61,7 +64,8 @@ const SMTP = process.env.SMTP_HOST ? { host: process.env.SMTP_HOST, port: +proce
 const validEmail = s => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 const validName = s => typeof s === 'string' && /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/.test(s);
 const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(s);
-const publicAccount = (a, member) => ({ id: a.id, email: a.email, name: a.name, referral: a.referral, createdAt: a.created_at,
+const rootOf = a => (a.parent_id && q.accById.get(a.parent_id)) || a;
+const publicAccount = (a, member) => ({ id: a.id, email: rootOf(a).email, parentId: a.parent_id || null, name: a.name, referral: a.referral, createdAt: a.created_at,
   role: member ? member.role : 'owner', ...(member ? { memberId: member.id, memberName: member.name, memberEmail: member.email } : {}) });
 const ROLES = ['admin', 'editor', 'viewer'];
 const emailUsed = email => !!(q.accByEmail.get(email) || q.memByEmail.get(email));
@@ -256,7 +260,8 @@ route('POST', '/api/c/([a-z]+)/delete', async (req, res, m) => {
 route('PATCH', '/api/account', async req => {
   const { account } = needRole(req, 'owner');
   const b = await readBody(req, 10000);
-  const email = String(b.email ?? account.email).trim().toLowerCase(), name = String(b.name ?? account.name).trim().toLowerCase();
+  // Une société rattachée garde l'adresse e-mail du compte principal
+  const email = account.parent_id ? account.email : String(b.email ?? account.email).trim().toLowerCase(), name = String(b.name ?? account.name).trim().toLowerCase();
   if (!validEmail(email)) throw new HttpError(400, 'bad_email', "L'adresse e-mail n'est pas valide.");
   if (!validName(name)) throw new HttpError(400, 'bad_name', 'Nom du compte : 3 à 30 caractères, lettres minuscules, chiffres et tirets.');
   const e = q.accByEmail.get(email); if ((e && e.id !== account.id) || q.memByEmail.get(email)) throw new HttpError(409, 'email_taken', 'Cette adresse e-mail est déjà utilisée par un autre compte.');
@@ -269,24 +274,49 @@ route('POST', '/api/check-password', async req => {
   const { account, member } = needAuth(req);
   if (limited('chk:' + account.id, 10, 900000)) throw new HttpError(429, 'rate_limited', 'Trop de tentatives : patientez.');
   const b = await readBody(req, 5000);
-  return { ok: await verifyPassword(String(b.password || '').slice(0, 200), (member || account).pass) };
+  return { ok: await verifyPassword(String(b.password || '').slice(0, 200), (member || rootOf(account)).pass) };
 });
 
 route('POST', '/api/password', async req => {
   const s = needAuth(req);
   if (limited('pw:' + s.account.id, 10, 900000)) throw new HttpError(429, 'rate_limited', 'Trop de tentatives : patientez.');
   const b = await readBody(req, 5000);
-  if (!(await verifyPassword(String(b.old || '').slice(0, 200), (s.member || s.account).pass))) throw new HttpError(403, 'bad_password', 'Le mot de passe actuel est incorrect.');
+  if (!(await verifyPassword(String(b.old || '').slice(0, 200), (s.member || rootOf(s.account)).pass))) throw new HttpError(403, 'bad_password', 'Le mot de passe actuel est incorrect.');
   const next = String(b.password || '');
   if (next.length < 8 || next.length > 200) throw new HttpError(400, 'bad_password', 'Le nouveau mot de passe doit contenir au moins 8 caractères.');
   if (s.member) { q.memPass.run(await hashPassword(next), s.member.id); q.sesOfMemberKeep.run(s.member.id, s.tokenHash); }
-  else { q.accPass.run(await hashPassword(next), s.account.id); q.sesOfAcc.run(s.account.id, s.tokenHash); } // déconnecte les autres appareils
+  else { const r = rootOf(s.account); q.accPass.run(await hashPassword(next), r.id); q.sesOfAcc.run(r.id, s.tokenHash); } // déconnecte les autres appareils
   return { ok: true };
 });
 
 route('DELETE', '/api/account', async (req, res) => {
   const { account } = needRole(req, 'owner');
-  q.accDelete.run(account.id); endCookie(req, res); return { ok: true };
+  tx(() => { q.accDeleteChildren.run(account.id); q.accDelete.run(account.id); }); endCookie(req, res); return { ok: true };
+});
+
+/* ---------- Plusieurs sociétés sous un même compte ---------- */
+const MAX_COMPANIES = 10;
+const companyGroup = s => { if (s.role !== 'owner') throw new HttpError(403, 'forbidden', 'Seul le propriétaire gère les sociétés.'); const rid = s.account.parent_id || s.account.id; return { rid, list: q.accGroup.all(rid, rid) }; };
+route('GET', '/api/companies', async req => { const s = needAuth(req); const { list } = companyGroup(s); return { companies: list.map(c => ({ id: c.id, name: c.name, main: !c.parent_id, current: c.id === s.account.id })) }; });
+route('POST', '/api/companies', async req => {
+  const s = needRole(req, 'owner'), { rid, list } = companyGroup(s);
+  if (list.length >= MAX_COMPANIES) throw new HttpError(400, 'too_many', 'Maximum ' + MAX_COMPANIES + ' sociétés par compte.');
+  const b = await readBody(req, 3e6), name = String(b.name || '').trim().toLowerCase();
+  if (!validName(name)) throw new HttpError(400, 'bad_name', 'Nom de la société : 3 à 30 caractères, lettres minuscules, chiffres et tirets.');
+  if (q.accByName.get(name)) throw new HttpError(409, 'name_taken', 'Ce nom est déjà utilisé.');
+  const id = uid(), root = q.accById.get(rid);
+  tx(() => {
+    q.accChildInsert.run(id, 'societe-' + id.toLowerCase().replace(/[^a-z0-9]/g, '') + '@societes.invalid', name, root.pass, '', Date.now(), rid);
+    if (b.settings && typeof b.settings === 'object') q.setPut.run(id, JSON.stringify(b.settings));
+  });
+  return { company: { id, name } };
+});
+route('POST', '/api/companies/switch', async (req, res) => {
+  const s = needRole(req, 'owner'), { list } = companyGroup(s), b = await readBody(req, 2000);
+  const target = list.find(c => c.id === b.id); if (!target) throw new HttpError(404, 'not_found', 'Société introuvable.');
+  const t = parseCookies(req).nf_session; if (t) q.sesDelete.run(sha(t));
+  startSession(req, res, target.id, true);
+  return { account: publicAccount(q.accById.get(target.id)) };
 });
 
 /* ---------- Équipe : collaborateurs du compte ---------- */

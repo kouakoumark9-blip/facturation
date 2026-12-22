@@ -104,6 +104,13 @@
       },
       close() { stopSync(); },
 
+      // Sociétés rattachées au même compte
+      companies: {
+        async list() { return (await http('GET', 'api/companies')).companies || []; },
+        async add(name, settings) { return (await http('POST', 'api/companies', { name, settings })).company; },
+        async switch(id) { return (await http('POST', 'api/companies/switch', { id })).account; },
+      },
+
       // Équipe : collaborateurs du compte (propriétaire et administrateurs)
       members: {
         async list() { return (await http('GET', 'api/members')).members || []; },

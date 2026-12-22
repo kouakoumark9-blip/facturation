@@ -94,6 +94,7 @@
         NF.COLLECTIONS.forEach(c => data[c] = read(account.id + ':' + c, {}));
         return data;
       },
+      async peek(account) { return read(account.id + ':settings', {}) || {}; },
       async put(col, obj) { const m = read(acc.id + ':' + col, {}); m[obj.id] = obj; write(acc.id + ':' + col, m); },
       async putMany(col, objs) { const m = read(acc.id + ':' + col, {}); objs.forEach(o => m[o.id] = o); write(acc.id + ':' + col, m); },
       async del(col, id) { const m = read(acc.id + ':' + col, {}); delete m[id]; write(acc.id + ':' + col, m); },
@@ -256,6 +257,50 @@
   /* ---------- Comptes ---------- */
   // En mode « serveur », les comptes sont gérés par le serveur (NF.backend.auth) ; sinon, par le moteur local ou Claude.
   const srv = () => NF.backend.auth || null;
+
+  /* ---------- Plusieurs sociétés sous un même compte ---------- */
+  // Chaque société a ses propres documents, clients, produits, dépenses et paramètres ; elles partagent la connexion du compte principal.
+  const slug = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, '');
+  NF.companies = {
+    rootId: () => NF.state.account.parentId || NF.state.account.id,
+    async list() {
+      if (NF.backend.companies) return NF.backend.companies.list();
+      const root = NF.companies.rootId();
+      const accs = (await NF.backend.accounts()).filter(a => a.id === root || a.parentId === root);
+      const out = [];
+      for (const a of accs) { let n = a.name; try { n = (await NF.backend.peek(a)).company?.name || a.name; } catch (e) { } out.push({ id: a.id, name: n, main: a.id === root, current: a.id === NF.state.account.id }); }
+      return out;
+    },
+    async add(label, market) {
+      label = String(label || '').trim();
+      if (label.length < 2) throw new Error('Indiquez le nom de la société.');
+      const cur = NF.state.account, mk = market || NF.state.settings.market;
+      const settings = NF.defaultSettings(cur.email, label, mk);
+      settings.company = { ...settings.company, name: label };
+      settings.currency = NF.state.settings.currency; settings.market = mk;
+      if (NF.backend.companies) {
+        let base = slug(label); if (base.length < 3) base = 'societe-' + base;
+        for (let i = 0; i < 20; i++) {
+          const name = i ? base.slice(0, 24) + '-' + (i + 1) : base;
+          try { return await NF.backend.companies.add(name, settings); } catch (e) { if (e.code !== 'name_taken') throw e; }
+        }
+        throw new Error('Ce nom est déjà pris : choisissez-en un autre.');
+      }
+      const root = (await NF.backend.accounts()).find(a => a.id === NF.companies.rootId()) || cur;
+      let name = slug(label) || 'societe'; const taken = new Set((await NF.backend.accounts()).map(a => a.name));
+      for (let i = 2; taken.has(name); i++) name = slug(label) + '-' + i;
+      const account = { id: NF.uid(), email: root.email, name, salt: root.salt, hash: root.hash, referral: '', parentId: root.id, createdAt: Date.now() };
+      await NF.backend.createAccount(account, settings);
+      return { id: account.id, name: label };
+    },
+    async switchTo(id) {
+      if (id === NF.state.account.id) return;
+      if (NF.backend.companies) { const account = await NF.backend.companies.switch(id); await NF.auth.openSession(account, true); }
+      else { const account = (await NF.backend.accounts()).find(a => a.id === id); if (!account) throw new Error('Société introuvable.'); await NF.auth.openSession(account, true); }
+      NF.runRecurring().catch(console.error);
+      location.hash = '#tableau-de-bord'; NF.route();
+    },
+  };
   NF.auth = {
     async findByEmail(email) {
       if (srv()) return srv().findByEmail(email);
@@ -280,6 +325,7 @@
       return account;
     },
     async openSession(account, remember) {
+      NF.profile = null;
       const data = await NF.backend.open(account);
       // Compléter les paramètres avec les valeurs par défaut récentes
       const def = NF.defaultSettings(account.email, account.name, data.settings?.market);
@@ -303,6 +349,9 @@
       if (srv()) return srv().changePassword(newPassword, oldPassword);
       const a = { ...NF.state.account, salt: NF.makeSalt() };
       a.hash = await NF.hashPassword(newPassword, a.salt);
+      // Les sociétés rattachées reprennent le même mot de passe
+      const root = NF.state.account.parentId || NF.state.account.id;
+      for (const x of await NF.backend.accounts()) if (x.id !== a.id && (x.id === root || x.parentId === root)) await NF.backend.saveAccount({ ...x, salt: a.salt, hash: a.hash });
       await NF.backend.saveAccount(a);
       NF.state.account = a;
     },
@@ -313,6 +362,7 @@
       NF.state.account = a;
     },
     logout() {
+      NF.profile = null; try { sessionStorage.removeItem('nosfacture:profile:' + (NF.state?.account?.id || '')); } catch (e) { }
       NF.backend.session.clear();
       NF.backend.close();
       NF.state = null;

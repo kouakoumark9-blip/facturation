@@ -80,8 +80,9 @@
     [/^nouveau-contact$/, () => NF.views.contactEdit(null)],
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
+    [/^comptabilite(?:-(journal|grandlivre|balance|resultat|bilan))?$/, m => NF.views.accounting(m[1] || 'journal')],
     [/^rapports(?:-(ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
-    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
+    [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|societes|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],
     [/^documentation(?:-([a-z0-9-]+))?$/, m => NF.views.docs(m[1])],
@@ -101,6 +102,7 @@
       NF.afterLogin = PUBLIC.includes(h) || !h ? '' : '#' + h;
       return go(accs.length ? '#connexion' : '#inscription');
     }
+    if (NF.profileGate()) return NF.views.profile();
     if (!h || PUBLIC.includes(h)) {
       const next = NF.afterLogin; NF.afterLogin = '';
       return go(next || '#tableau-de-bord');

@@ -127,7 +127,7 @@
   NF.views.login = async function () {
     const accs = await NF.backend.accounts();
     if (!accs.length) { location.hash = '#inscription'; return; }
-    const known = accs.length === 1 ? accs[0].email : '';
+    const emails = [...new Set(accs.map(a => a.email))], known = emails.length === 1 ? emails[0] : '';
     NF.renderBare('<div class="auth">' + logo() +
       '<form class="auth-card" id="f-login" novalidate><div class="auth-body">' +
       '<h1>CONNEXION</h1><p class="lead">Accédez à votre compte</p>' +

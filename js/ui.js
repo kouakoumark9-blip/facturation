@@ -106,7 +106,7 @@
       '<form class="nav-search" role="search" id="nav-search"><label class="sr" for="nav-q">Rechercher</label><input id="nav-q" type="search" placeholder="Rechercher" value="' + esc(NF.searchQuery || '') + '"><button aria-label="Lancer la recherche">' + icon('search') + '</button></form>' +
       '<div class="nav-right">' +
       NF.dd('<span class="dot" title="Connecté"></span><span class="user-email">' + esc(email) + '</span>' + caret, [
-        { href: '#parametres-compte', label: 'Mon compte', icon: 'user' }, { href: '#parametres-sauvegarde', label: 'Sauvegarde des données', icon: 'download' }, '-',
+        { href: '#parametres-compte', label: 'Mon compte', icon: 'user' }, { href: '#parametres-societes', label: 'Mes sociétés', icon: 'user' }, ...(NF.profilesOn && NF.profilesOn() ? [{ act: 'switch-profile', label: 'Changer de profil', icon: 'user' }] : []), { href: '#parametres-sauvegarde', label: 'Sauvegarde des données', icon: 'download' }, '-',
         { act: 'logout', label: 'Déconnexion', icon: 'logout' },
       ], { btnCls: 'nav-link', right: true }) +
       NF.dd(icon('gear') + 'Paramètres ' + caret, NF.SETTINGS_MENU.map(([k, l]) => k === '-' ? '-' : { href: '#parametres-' + k, label: l }),
@@ -125,7 +125,7 @@
       NF.searchQuery = nav.querySelector('#nav-q').value.trim();
       if (location.hash === '#recherche') NF.route(); else location.hash = '#recherche';
     });
-    nav.addEventListener('click', e => { if (e.target.closest('[data-act=logout]')) NF.auth.logout(); });
+    nav.addEventListener('click', e => { if (e.target.closest('[data-act=logout]')) NF.auth.logout(); if (e.target.closest('[data-act=switch-profile]')) NF.leaveProfile(); });
     const mega = nav.querySelector('#mega');
     const closeMega = () => { mega.hidden = true; nav.querySelectorAll('[data-mega]').forEach(b => { b.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }); };
     NF.bindTiles(mega);

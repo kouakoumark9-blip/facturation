@@ -220,6 +220,28 @@ async function run() {
   r = await new Client().req('POST', '/api/login', { email: 'luc@exemple.ci', password: 'motdepasse1' }); ok(r.status === 401, 'il ne peut plus se connecter');
   r = await O.req('GET', '/api/members'); ok(r.json.members.length === 2, "il ne reste que 2 collaborateurs");
 
+  // ---- Plusieurs sociétés sous un même compte
+  const MC = new Client(); await MC.req('POST', '/api/signup', { email: 'multi@exemple.ci', password: 'motdepasse1', name: 'societe-un', settings: { market: 'CI', currency: 'XOF', company: { name: 'Société Un' } } });
+  await MC.req('PUT', '/api/c/documents/doc-un', { id: 'doc-un', number: 'FA-1' });
+  r = await MC.req('GET', '/api/companies'); ok(r.status === 200 && r.json.companies.length === 1 && r.json.companies[0].main, 'une seule société au départ');
+  r = await MC.req('POST', '/api/companies', { name: 'societe-deux', settings: { market: 'CI', currency: 'XOF', company: { name: 'Société Deux' } } }); ok(r.status === 200, 'création de la société 2 → ' + r.status);
+  const co2 = r.json.company.id;
+  r = await MC.req('POST', '/api/companies', { name: 'societe-deux' }); ok(r.status === 409, 'nom déjà pris refusé');
+  r = await MC.req('POST', '/api/companies', { name: 'Mauvais Nom!' }); ok(r.status === 400, 'nom invalide refusé');
+  r = await MC.req('POST', '/api/companies/switch', { id: co2 }); ok(r.status === 200 && r.json.account.parentId, 'passage à la société 2');
+  r = await MC.req('GET', '/api/data'); ok(!r.json.documents['doc-un'] && r.json.settings.company.name === 'Société Deux', 'société 2 : données séparées');
+  await MC.req('PUT', '/api/c/documents/doc-deux', { id: 'doc-deux', number: 'FA-2' });
+  r = await MC.req('GET', '/api/session'); ok(r.json.account.email === 'multi@exemple.ci', "la société 2 garde l'adresse e-mail du compte principal");
+  r = await MC.req('GET', '/api/companies'); ok(r.json.companies.length === 2 && r.json.companies.find(c => c.current).id === co2, 'liste depuis la société 2');
+  const main = r.json.companies.find(c => c.main).id;
+  r = await MC.req('POST', '/api/companies/switch', { id: main }); ok(r.status === 200, 'retour à la société principale');
+  r = await MC.req('GET', '/api/data'); ok(r.json.documents['doc-un'] && !r.json.documents['doc-deux'], 'société 1 : ses seules données');
+  r = await B2.req('POST', '/api/companies/switch', { id: co2 }); ok(r.status === 404, "un autre compte ne peut pas ouvrir ma société → " + r.status);
+  r = await MC.req('POST', '/api/password', { old: 'motdepasse1', password: 'nouveaumdp88' }); ok(r.status === 200, 'changement du mot de passe du compte');
+  r = await new Client().req('POST', '/api/login', { email: 'multi@exemple.ci', password: 'nouveaumdp88' }); ok(r.status === 200 && !r.json.account.parentId, 'connexion = société principale');
+  r = await MC.req('POST', '/api/companies/switch', { id: co2 }); r = await MC.req('POST', '/api/check-password', { password: 'nouveaumdp88' }); ok(r.json.ok === true, 'le mot de passe est vérifié sur le compte principal depuis une société');
+  r = await MC.req('DELETE', '/api/account'); ok(r.status === 200, 'suppression de la société 2');
+  r = await new Client().req('POST', '/api/login', { email: 'multi@exemple.ci', password: 'nouveaumdp88' }); ok(r.status === 200, 'le compte principal existe toujours');
   console.log(fails ? '\n' + fails + ' ÉCHEC(S)' : '\nTOUT EST OK');
 }
 
