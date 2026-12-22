@@ -339,7 +339,7 @@
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
       (doc.reverseCharge ? '<p class="p-rc"><strong>Autoliquidation</strong> : la taxe est due par le preneur.</p>' : '') +
       '<div class="p-info avoid-break">' + info + '</div>' +
-      (s.showSignature !== false && !doc.hideSignature ? (doc.type === 'livraison' ? '<div class="p-sign2 avoid-break"><div><h4>Visa du client</h4><p>Reçu le : ____ / ____ / ________</p><p>Signature :</p></div><div><h4>Visa du fournisseur</h4><p>Livré le : ____ / ____ / ________</p><p>Signature :</p></div></div>' : '<div class="p-sign avoid-break"><div>' + (T.group === 'quote' ? 'Date et signature du client, précédées de la mention « Bon pour accord »' : 'Cachet et signature') + '</div></div>') : '') +
+      (s.showSignature !== false && !doc.hideSignature ? (doc.type === 'livraison' ? '<div class="p-sign2 avoid-break"><div><h4>Visa du client</h4><p>Reçu le : ____ / ____ / ________</p><p>Signature :</p></div><div><h4>Visa du fournisseur</h4><p>Livré le : ____ / ____ / ________</p><p>Signature :</p></div></div>' : (T.group === 'quote' ? '<div class="p-sign avoid-break"><div>Date et signature du client, précédées de la mention « Bon pour accord »</div></div>' : '')) : '') +
       '<div class="p-foot">' + esc(legal) + '</div></article>';
   };
 
@@ -463,7 +463,6 @@
       '<table class="p-lines"><thead><tr><th>Document</th><th>Date</th><th>Échéance</th><th class="r">Montant</th><th class="r">Payé</th><th class="r">Reste dû</th></tr></thead><tbody>' +
       '<tr><td><strong>' + esc(NF.TYPES[doc.type].label + ' ' + doc.number) + '</strong></td><td>' + NF.fdate(doc.issueDate) + '</td><td>' + NF.fdate(doc.dueDate) + '</td><td class="r">' + m(t.ttc) + '</td><td class="r">' + m(t.paid) + '</td><td class="r"><strong>' + m(t.rest) + '</strong></td></tr></tbody></table>' +
       '<div class="letter-body">' + esc(text).replace(/\n/g, '<br>') + '</div>' +
-      (s.showSignature !== false ? '<div class="p-sign avoid-break"><div>Cachet et signature</div></div>' : '') +
       '<div class="p-foot">' + esc(s.footer || [coName, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ')) + '</div></article>';
   };
 }

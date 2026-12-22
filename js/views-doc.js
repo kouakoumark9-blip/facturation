@@ -107,7 +107,7 @@
       '</div><details class="more" style="margin-top:14px"><summary>Plus d\'options</summary><div class="opts">' +
       (doc.type === 'livraison' ? '<label class="check"><input type="checkbox" id="d-hidePrices"' + (doc.hidePrices ? ' checked' : '') + '> Masquer les prix sur le bon de livraison</label>' : '') +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
-      '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher le cadre « Cachet et signature »</label>' +
+      '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
       '<label class="check"><input type="checkbox" id="d-updateCo"> Mettre à jour la fiche de mon entreprise avec les informations du vendeur</label>' +
       '</div></details></section>';
 

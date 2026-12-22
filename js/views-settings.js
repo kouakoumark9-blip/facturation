@@ -91,7 +91,7 @@
         '</div><div class="opts" style="margin-top:12px">' +
         chk('s-showWords', 'Afficher le montant en lettres', s.showWords !== false, 'Ex. : « Arrêtée la présente facture à la somme de : … ».') +
         chk('s-showPayInfo', 'Afficher les coordonnées bancaires et Mobile Money', s.showPayInfo !== false, 'Dans le bloc « Règlement » des factures.') +
-        chk('s-showSignature', 'Afficher le cadre « Cachet et signature »', s.showSignature !== false) + '</div></div>' +
+        chk('s-showSignature', 'Afficher la zone de signature (devis et bons de livraison)', s.showSignature !== false) + '</div></div>' +
         '<div class="card"><h2>Pied de page</h2>' + NF.textarea('s-footer', 'Mentions légales', s.footer, { ph: "Laissez vide pour le générer depuis les informations de l'entreprise (raison sociale, capital, " + NF.regShort() + ", " + NF.taxShort() + ", adresse)." }) + '</div>' +
         '<div class="card"><h2>Aperçu</h2><div class="prev-wrap" id="prev-wrap"></div></div>' + saveBar() + '</form>';
     }
