@@ -140,13 +140,13 @@
       if (l.kind === 'subtotal') return '<tr data-line="' + l.id + '" class="kind sub"><td class="n">' + (i + 1) + '</td><td colspan="' + (ncols() - 3) + '"><span class="kbadge">Sous-total</span></td><td class="tot" data-sub></td>' + ctl(l, i) + '</tr>';
       return '<tr data-line="' + l.id + '" class="mline"><td class="n">' + (i + 1) + '</td>' +
         '<td><input data-f="name" list="dl-products" value="' + esc(l.name) + '" placeholder="Produit ou service" aria-label="Nom ligne ' + (i + 1) + '" autocomplete="off"></td>' +
-        '<td class="w-ref"><input data-f="ref" value="' + esc(l.ref || '') + '" aria-label="Référence"></td>' +
-        '<td class="w-qty num"><input data-f="qty" type="text" inputmode="decimal" value="' + esc(l.qty) + '" aria-label="Quantité"></td>' +
-        '<td class="w-unit">' + unitCell(l) + '</td>' +
-        '<td class="w-price num"><input data-f="price" type="text" inputmode="decimal" value="' + esc(l.price) + '" aria-label="Prix unitaire"></td>' +
-        (showDisc() ? '<td class="w-pct num"><input data-f="discount" type="text" inputmode="decimal" value="' + esc(l.discount || 0) + '" aria-label="Remise %"></td>' : '') +
-        (vatOn() ? '<td class="w-pct num">' + vatCell(l) + '</td>' : '') +
-        '<td class="tot" data-ht></td>' + ctl(l, i) + '</tr>' +
+        '<td class="w-ref" data-l="Réf."><input data-f="ref" value="' + esc(l.ref || '') + '" aria-label="Référence"></td>' +
+        '<td class="w-qty num" data-l="Qté"><input data-f="qty" type="text" inputmode="decimal" value="' + esc(l.qty) + '" aria-label="Quantité"></td>' +
+        '<td class="w-unit" data-l="Unité">' + unitCell(l) + '</td>' +
+        '<td class="w-price num" data-l="PU"><input data-f="price" type="text" inputmode="decimal" value="' + esc(l.price) + '" aria-label="Prix unitaire"></td>' +
+        (showDisc() ? '<td class="w-pct num" data-l="Remise %"><input data-f="discount" type="text" inputmode="decimal" value="' + esc(l.discount || 0) + '" aria-label="Remise %"></td>' : '') +
+        (vatOn() ? '<td class="w-pct num" data-l="TVA %">' + vatCell(l) + '</td>' : '') +
+        '<td class="tot" data-ht data-l="Total"></td>' + ctl(l, i) + '</tr>' +
         '<tr data-line="' + l.id + '" class="dline"><td></td><td colspan="' + (ncols() - 2) + '"><textarea data-f="desc" rows="2" placeholder="Description" aria-label="Description ligne ' + (i + 1) + '">' + esc(l.desc) + '</textarea></td><td></td></tr>';
     };
     const unitCell = l => {

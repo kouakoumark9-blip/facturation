@@ -29,7 +29,7 @@
         NF.select('s-market', "Pays d'activité", NF.marketList(), NF.marketCode()) +
         NF.select('s-timezone', 'Fuseau horaire', zonesWith(s.timezone || NF.market().tz), s.timezone || NF.market().tz) +
         NF.select('s-vatDefault', 'Taux de TVA par défaut', NF.vatOptions(NF.marketCode()).filter(o => o[0] !== 'custom'), String(s.vatDefault ?? NF.market().vat)) +
-        '<label class="check" style="align-self:end"><input type="checkbox" id="s-vatEnabled"' + (s.vatEnabled ? ' checked' : '') + '> Appliquer la TVA aux nouveaux documents</label>' +
+        '<label class="check" style="align-self:end;min-height:44px"><input type="checkbox" id="s-vatEnabled"' + (s.vatEnabled ? ' checked' : '') + '> Appliquer la TVA aux nouveaux documents</label>' +
         NF.select('s-currency', 'Devise', Object.keys(NF.CURRENCIES).map(k => [k, k + ' — ' + NF.CURRENCIES[k].label]), s.currency) +
         NF.select('s-fiscalStart', "Début de l'exercice comptable", MONTH_NAMES.map((m, i) => [i + 1, m.charAt(0).toUpperCase() + m.slice(1)]), s.fiscalStart || 1) +
         '</div><dl class="kv" style="margin-top:16px"><dt>Compte créé le</dt><dd>' + NF.fdatetime(acc.createdAt) + '</dd><dt>Stockage</dt><dd>' +

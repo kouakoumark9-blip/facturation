@@ -1122,3 +1122,32 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .words span{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
 .totals{border-collapse:separate;border-spacing:0;padding:0;overflow:hidden}
 .totals td:first-child{padding-left:16px}.totals td:last-child{padding-right:16px}
+
+/* Éditeur sur mobile : chaque ligne devient une carte */
+@media(max-width:760px){
+  .doc-lines .scroll,.lines-wrap{overflow:visible}
+  .lines{min-width:0;display:block}.lines thead{display:none}.lines tbody{display:block}
+  .lines tr.mline{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 8px;padding:14px 12px 4px;margin-top:12px;border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;background:#fff}
+  .lines tr.dline{display:block;padding:0 12px 12px;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;margin-bottom:6px}
+  .lines tr.dline td{display:block;padding:0;border:0}.lines tr.dline td:first-child,.lines tr.dline td:last-child{display:none}
+  .lines tr.mline td{display:block;padding:0;border:0;width:auto!important}
+  .lines tr.mline td.n{display:none}
+  .lines tr.mline td:nth-child(2){grid-column:1/-1}
+  .lines tr.mline td.w-ref{grid-column:span 3}.lines tr.mline td.w-qty{grid-column:span 2}.lines tr.mline td.w-unit{grid-column:span 2}.lines tr.mline td.w-price{grid-column:span 2}.lines tr.mline td.w-pct{grid-column:span 3}
+  .lines tr.mline td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+  .lines tr.mline td.tot{grid-column:span 4;text-align:left;padding-top:4px;font-size:16px}
+  .lines tr.mline td.del{grid-column:span 2;display:flex;justify-content:flex-end;align-items:center;gap:2px;padding-top:0}
+  .lines tr.kind{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 12px;margin-top:10px;border:1px solid var(--line);border-radius:12px}
+  .lines tr.kind td{display:block;padding:0;border:0}.lines tr.kind td.n{display:none}
+  .lines th,.lines td{white-space:normal}
+}
+.settings-vat{align-self:end}
+@media(max-width:760px){
+  .lines tr.mline{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .lines tr.mline td input,.lines tr.mline td select{width:100%;min-width:0}
+}
+@media(max-width:760px){
+  .lines tr.mline td.w-ref{grid-column:span 2}.lines tr.mline td.w-qty{grid-column:span 2}.lines tr.mline td.w-unit{grid-column:span 2}
+  .lines tr.mline td.w-price{grid-column:span 3}.lines tr.mline td.w-pct{grid-column:span 3}
+}
+@media(max-width:760px){.lines tr.mline td.tot{grid-column:span 3}.lines tr.mline td.del{grid-column:span 3}}
