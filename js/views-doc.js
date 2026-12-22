@@ -455,7 +455,7 @@
       '</div><div class="grp">' +
       '<a class="btn ghost" href="#modifier-' + doc.id + '">' + icon('edit') + 'Modifier</a>' +
       '<button class="btn ghost" data-act="delete">' + icon('trash') + 'Supprimer</button>' +
-      NF.dd(esc(st.label) + ' ' + icon('down', 'car'), (g === 'quote' ? [...Object.entries(NF.QUOTE_STATUSES).filter(([k]) => k !== 'invoiced'), ['cancelled', 'Annulé']] : [['issued', 'Créé'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']]).map(([k, l]) => ({ act: 'st-' + k, label: l })), { btnCls: 'btn sm statebtn', right: true }) +
+      NF.dd(esc(st.label) + ' ' + icon('down', 'car'), (g === 'quote' ? [...Object.entries(NF.QUOTE_STATUSES).filter(([k]) => k !== 'invoiced'), ['cancelled', 'Annulé']] : g === 'invoice' ? [['issued', 'Créé'], ['paid', doc.type === 'avoir' ? 'Remboursé' : 'Payé'], ['partial', doc.type === 'avoir' ? 'Remboursé en partie' : 'Payé en partie'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']] : [['issued', 'Créé'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']]).map(([k, l]) => ({ act: 'st-' + k, label: l })), { btnCls: 'btn sm statebtn st-' + st.key, right: true }) +
       '</div></div>' +
       '<div class="view-grid"><div class="paper-wrap" id="paper-wrap">' + NF.renderPaper(doc) + '</div>' + sideHtml + '</div>', 'revenus');
 
@@ -499,6 +499,12 @@
         });
       }
       if (act === 'pay') NF.paymentModal(doc);
+      if (act === 'st-paid' || act === 'st-partial') {
+        const t = NF.calc(doc);
+        if (act === 'st-paid' && t.ttc > 0 && t.rest <= 0) return NF.toast('Ce document est déjà entièrement réglé.', 'info');
+        if (!(t.ttc > 0)) return NF.toast('Le total est nul : aucun paiement à enregistrer.', 'info');
+        return NF.paymentModal(doc, act === 'st-partial' ? 'partial' : 'full');
+      }
       if (act && act.startsWith('st-')) { doc.status = act.slice(3); await NF.data.put('documents', doc); NF.toast('État mis à jour.', 'ok'); NF.route(); }
       if (act === 'accept' || act === 'reject') { doc.status = act === 'accept' ? 'accepted' : 'rejected'; await NF.data.put('documents', doc); NF.toast('État mis à jour.', 'ok'); NF.route(); }
       if (act === 'convert') {
@@ -577,12 +583,13 @@
   }
   NF.fitPaper = fitPaper;
 
-  NF.paymentModal = function (doc) {
+  // mode : 'full' (solde le document), 'partial' (acompte sur le reste à payer) ou rien (montant libre)
+  NF.paymentModal = function (doc, mode) {
     const t = NF.calc(doc), dec = NF.cur(doc.currency).dec;
     NF.modal({
-      title: doc.type === 'avoir' ? 'Enregistrer un remboursement' : 'Enregistrer un paiement', size: 'sm',
+      title: (doc.type === 'avoir' ? 'Enregistrer un remboursement' : 'Enregistrer un paiement') + (mode === 'partial' ? ' partiel' : mode === 'full' ? ' (solde)' : ''), size: 'sm',
       body: '<p class="muted">' + esc(NF.TYPES[doc.type].label + ' ' + doc.number) + ' — reste à payer : <strong>' + NF.money(t.rest, doc.currency) + '</strong></p>' +
-        NF.input('p-amount', 'Montant reçu (' + NF.cur(doc.currency).sym + ')', NF.round(t.rest, dec), { type: 'text', attrs: 'inputmode="decimal"', req: true }) +
+        NF.input('p-amount', 'Montant reçu (' + NF.cur(doc.currency).sym + ')', mode === 'partial' ? '' : NF.round(t.rest, dec), { type: 'text', attrs: 'inputmode="decimal"', req: true }) +
         NF.input('p-date', 'Date du paiement', NF.today(), { type: 'date', req: true }) +
         NF.select('p-method', 'Mode de règlement', NF.methodOptions(doc.paymentMethod), doc.paymentMethod || 'Espèces') +
         NF.input('p-ref', 'Référence (n° de transaction, chèque…)', '') + '<p class="err" id="p-err"></p>',
@@ -590,6 +597,7 @@
       onOpen: el => el.querySelector('#p-ok').addEventListener('click', async () => {
         const amount = NF.round(NF.toNum(el.querySelector('#p-amount').value), dec);
         if (!(amount > 0)) { el.querySelector('#p-err').textContent = 'Indiquez un montant supérieur à zéro.'; return; }
+        if (mode === 'partial' && amount >= t.rest) { el.querySelector('#p-err').textContent = 'Pour un paiement partiel, le montant doit être inférieur au reste à payer (' + NF.money(t.rest, doc.currency) + '). Choisissez « Payé » pour solder.'; return; }
         doc.payments = [...(doc.payments || []), { id: NF.uid(), amount, date: el.querySelector('#p-date').value || NF.today(), method: el.querySelector('#p-method').value, ref: el.querySelector('#p-ref').value.trim() }];
         if (!doc.paymentMethod) doc.paymentMethod = el.querySelector('#p-method').value;
         doc.totals = NF.calc(doc);

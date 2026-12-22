@@ -1210,3 +1210,10 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 /* Équipe et droits */
 .ro-banner{background:#fbf6e9;border-bottom:1px solid #e8d9ad;color:#6b5320;text-align:center;padding:8px 14px;font-size:14px;font-weight:600}
 #team-list select{min-height:36px}
+
+/* Pastille d'état du document */
+.docbar .statebtn.st-paid{background:#3f7d20;border-color:#3f7d20;color:#fff}
+.docbar .statebtn.st-partial{background:#0b6b8a;border-color:#0b6b8a;color:#fff}
+.docbar .statebtn.st-overdue{background:#b3261e;border-color:#b3261e;color:#fff}
+.docbar .statebtn.st-sent{background:#e6f1f4;border-color:#9fc4d1;color:#0b5670}
+.docbar .statebtn.st-cancelled{background:#eceff1;color:#5b6a71}
