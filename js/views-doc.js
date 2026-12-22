@@ -398,6 +398,7 @@
     const more = [
       { act: 'html', label: 'Télécharger en fichier HTML', icon: 'download' },
       { act: 'duplicate', label: 'Dupliquer', icon: 'copy' },
+      { act: 'convert', label: 'Transformer en un autre type…', icon: 'swap' },
       ...(g === 'quote' ? [{ act: 'to-facture', label: 'Convertir en facture', icon: 'swap' }, { act: 'to-acompte', label: "Créer une facture d'acompte", icon: 'swap' }] : []),
       ...(g === 'quote' && doc.type === 'devis' ? [{ act: 'to-proforma', label: 'Créer une facture proforma', icon: 'swap' }] : []),
       ...((g === 'quote' || doc.type === 'acompte') && NF.typeOn('solde') ? [{ act: 'to-solde', label: 'Créer une facture de solde', icon: 'swap' }] : []),
@@ -486,6 +487,21 @@
       if (act === 'pay') NF.paymentModal(doc);
       if (act && act.startsWith('st-')) { doc.status = act.slice(3); await NF.data.put('documents', doc); NF.toast('État mis à jour.', 'ok'); NF.route(); }
       if (act === 'accept' || act === 'reject') { doc.status = act === 'accept' ? 'accepted' : 'rejected'; await NF.data.put('documents', doc); NF.toast('État mis à jour.', 'ok'); NF.route(); }
+      if (act === 'convert') {
+        const opts = Object.keys(NF.TYPES).filter(k => k !== doc.type && NF.typeOn(k));
+        NF.modal({
+          title: 'Transformer ce document', size: 'sm',
+          body: '<p class="muted">' + esc(T.label + ' ' + doc.number) + ' reste inchangé : un nouveau document est préparé avec le même client et les mêmes lignes. Choisissez son type.</p>' +
+            '<div class="convert-grid">' + opts.map(k => '<button type="button" class="btn" data-conv="' + k + '">' + icon('swap') + esc(NF.TYPES[k].label) + '</button>').join('') + '</div>',
+          foot: '<button class="btn" data-close>Annuler</button>',
+          onOpen: el => el.addEventListener('click', e => {
+            const b = e.target.closest('[data-conv]'); if (!b) return;
+            NF.closeModal();
+            const tmp = document.createElement('button'); tmp.dataset.act = 'to-' + b.dataset.conv; tmp.hidden = true; NF.root.appendChild(tmp); tmp.click(); tmp.remove();
+          })
+        });
+        return;
+      }
       if (act === 'duplicate') { const d = NF.derive(doc, doc.type); d.sourceId = ''; NF.pendingDraft = d; location.hash = '#' + T.route; }
       if (act && act.startsWith('to-')) {
         const nt = act.slice(3);

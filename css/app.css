@@ -1074,3 +1074,8 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .bulkbar .btn.danger{background:#c0392b;border-color:#c0392b;color:#fff}
 .bulkbar .btn.danger:hover{background:#a93226}
 @media print{.bulkbar{display:none}}
+
+/* Transformer un document */
+.convert-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.convert-grid .btn{justify-content:flex-start;text-align:left;min-height:44px}
+@media(max-width:480px){.convert-grid{grid-template-columns:1fr}}
