@@ -96,7 +96,7 @@
     const caret = icon('down', 'car');
     const on = k => active === k ? ' on' : '';
     return '<header class="nav' + ' nav-bare' + '" id="nav">' +
-      '<a class="brand" href="#tableau-de-bord" aria-label="Générateur de facture, tableau de bord">' + NF.logoNav(34) + '<span class="sr">Générateur de facture</span></a>' +
+      '<a class="brand" href="#tableau-de-bord" aria-label="Générateur de facture, tableau de bord">' + NF.logoNav(38) + '<span class="sr">Générateur de facture</span></a>' +
       '<a class="nav-home" href="#tableau-de-bord" title="Retour à l\'accueil (tableau de bord)">' + icon('home') + '<span>Accueil</span></a>' +
       '<button class="nav-burger" id="nav-burger" aria-label="Ouvrir le menu" aria-expanded="false">' + icon('menu') + '</button>' +
       '<nav class="nav-main" aria-label="Navigation principale">' +
