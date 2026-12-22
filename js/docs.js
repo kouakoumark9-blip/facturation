@@ -233,6 +233,7 @@
 
   /* ---------- Rendu du document (A4) ---------- */
   NF.TEMPLATES = [
+    ['prestige', 'Prestige doré', 'Titre souligné, cadres dorés, visas propres à chaque type'],
     ['classique', 'Classique', 'Logo à gauche, titre à droite'],
     ['droite', 'Logo à droite', 'En-tête inversé'],
     ['bandeau', 'Bandeau', 'En-tête sur fond de couleur'],
@@ -252,10 +253,17 @@
     ['pointille', 'Pointillé', 'Séparateurs en pointillés, style carnet'],
     ['vibrant', 'Vibrant', 'Cartes arrondies et teintes de la couleur choisie'],
   ];
+  // Libellés des parties et cases de visa propres à chaque type de document
+  const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
+    devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
+  const OK = 'Mention Lu et approuvé', BPA = 'Mention Bon pour accord';
+  const VISA = { livraison: [['Visa expéditeur'], ['Visa client', OK]], commande: [['Visa émetteur'], ['Acceptation fournisseur', BPA]], intervention: [['Visa technicien'], ['Visa client', OK]],
+    recu: [['Visa émetteur'], ['Cachet / signature']], devis: [['Visa émetteur'], ['Acceptation client', BPA]], proforma: [['Visa émetteur'], ['Acceptation client', BPA]],
+    avoir: [['Visa émetteur'], ['Accusé client', OK]], solde: [['Visa émetteur'], ['Visa client', OK]], acompte: [['Visa émetteur'], ['Visa client', OK]] };
   NF.renderPaper = function (doc, opts = {}) {
     const s = { ...NF.state.settings, ...(opts.settings || {}) }, T = NF.TYPES[doc.type];
     const co = { ...s.company, ...(doc.seller || {}) };
-    const tpl0 = opts.template || doc.template || s.template || 'classique', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'classique';
+    const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
     const vatOn = false;
     const showPrices = !(doc.type === 'livraison' && doc.hidePrices);
@@ -308,7 +316,7 @@
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
       (vatOn ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + (rates.length > 1 ? ' sur ' + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>TVA</td><td>' + m(0) + '</td></tr>' : '') +
-      '<tr class="g"><td>' + (vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
+      '<tr class="g"><td>' + (doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
       (doc.type === 'recu' ? '<tr class="rest"><td>Montant payé</td><td>' + m(t.ttc) + '</td></tr>' : '') +
       (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + (doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>Reste à payer</td><td>' + m(t.rest) + '</td></tr>' : '') +
       '</table>' : '';
@@ -321,8 +329,8 @@
     if (s.showPayInfo !== false && (co.bank || co.iban)) pay.push('Banque : ' + [co.bank, co.iban].filter(Boolean).join(' — '));
     if (s.showPayInfo !== false && co.mobileMoney) pay.push('Mobile Money : ' + co.mobileMoney);
     const info = (pay.length && showPrices ? '<div><h4>Règlement</h4><p>' + esc(pay.join('\n')) + '</p></div>' : '<div></div>') +
-      (doc.notes ? '<div><h4>Informations</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
-      (doc.terms ? '<div><h4>' + (T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
+      (doc.notes ? '<div><h4>' + (doc.type === 'livraison' ? 'Conditions de livraison' : 'Informations') + '</h4><p>' + esc(doc.notes) + '</p></div>' : '') +
+      (doc.terms ? '<div><h4>' + (doc.type === 'livraison' ? 'Réserves et mentions légales' : T.group === 'quote' ? 'Conditions' : 'Mentions') + '</h4><p>' + esc(doc.terms) + '</p></div>' : '');
 
     const stamp = doc.test ? '<div class="p-stamp test">Document test</div>' : st.key === 'paid' || (doc.type === 'recu' && doc.status !== 'cancelled') ? '<div class="p-stamp paid">' + esc(doc.type === 'recu' ? 'Payé' : st.label) + '</div>' : st.key === 'cancelled' ? '<div class="p-stamp cancel">' + esc(st.label) + '</div>' : '';
     const legal = s.footer || [co.name, co.legalForm, co.capital && 'au capital de ' + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
@@ -331,15 +339,15 @@
     return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
       '<div class="p-title"><h2>' + esc(T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
-      '<div class="p-parties"><div class="p-box"><h4>' + (T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
-      '<div class="p-box client"><h4>' + (doc.type === 'livraison' ? 'Destinataire' : doc.type === 'recu' ? 'Reçu de' : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
+      '<div class="p-parties"><div class="p-box"><h4>' + (PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
+      '<div class="p-box client"><h4>' + (PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
       (doc.subject ? '<p class="p-subject"><strong>Objet :</strong> ' + esc(doc.subject) + '</p>' : '') +
       (src ? '<p class="p-ref">Réf. : ' + esc(NF.TYPES[src.type].label) + ' n° ' + esc(src.number) + ' du ' + NF.fdate(src.issueDate) + '</p>' : '') +
       curNote + linesHtml + linkedHtml +
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
       (doc.reverseCharge ? '<p class="p-rc"><strong>Autoliquidation</strong> : la taxe est due par le preneur.</p>' : '') +
       '<div class="p-info avoid-break">' + info + '</div>' +
-      (s.showSignature !== false && !doc.hideSignature ? (doc.type === 'livraison' ? '<div class="p-sign2 avoid-break"><div><h4>Visa du client</h4><p>Reçu le : ____ / ____ / ________</p><p>Signature :</p></div><div><h4>Visa du fournisseur</h4><p>Livré le : ____ / ____ / ________</p><p>Signature :</p></div></div>' : (T.group === 'quote' ? '<div class="p-sign avoid-break"><div>Date et signature du client, précédées de la mention « Bon pour accord »</div></div>' : '')) : '') +
+      (s.showSignature !== false && !doc.hideSignature && VISA[doc.type] ? '<div class="p-sign2 avoid-break">' + VISA[doc.type].map(v => '<div><h4>' + esc(v[0]) + '</h4>' + (v[1] ? '<p class="mention">(' + esc(v[1]) + ')</p>' : '') + '<p>Date : </p><p>Signature :</p></div>').join('') + '</div>' : '') +
       '<div class="p-foot">' + esc(legal) + '</div></article>';
   };
 

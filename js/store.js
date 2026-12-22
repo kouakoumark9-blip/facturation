@@ -20,7 +20,7 @@
     numberFormat: '{P}-{AAAA}-{NUM}',
     prefixes: { facture: 'FA', devis: 'DE', proforma: 'PF', acompte: 'AC', avoir: 'AV', livraison: 'BL', recu: 'RE', commande: 'BC', solde: 'FS', intervention: 'BI' },
     docColor: '#0b6b8a', footer: '', terms: '', notes: 'Merci pour votre confiance.', showSignature: true,
-    showWords: true, showPayInfo: true, template: 'classique',
+    showWords: true, showPayInfo: true, template: 'prestige',
     timezone: NF.market(market).tz, fiscalStart: 1, defaultMethod: '',
     // Modules activés dans « Votre compte »
     modules: { devis: true, avoir: true, proforma: true, acompte: true, livraison: true, recu: true, commande: true, solde: true, intervention: true, expenses: true, payments: true },
