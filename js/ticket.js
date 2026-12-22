@@ -2,7 +2,7 @@
 {
   const NF = window.NF, esc = NF.esc;
 
-  NF.ticketHtml = function (doc, mm = 80) {
+  NF.ticketParts = function (doc, mm = 80) {
     const s = NF.state.settings, co = { ...s.company, ...(doc.seller || {}) }, cl = doc.client || {}, T = NF.TYPES[doc.type] || { label: 'Document' };
     const cur = doc.currency || s.currency, t = doc.totals || NF.calc(doc), dec = NF.cur(cur).dec;
     const m = n => NF.money(n, cur);
@@ -14,15 +14,11 @@
     }).join('');
     const pays = (doc.payments || []).map(p => '<div class="row"><span>' + esc(NF.fdate(p.date)) + ' · ' + esc(p.method || 'Paiement') + '</span><span>' + m(p.amount) + '</span></div>').join('');
     const addr = [co.address, [co.postal, co.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-    return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(T.label + ' ' + (doc.number || '')) + '</title><style>' +
-      '@page{size:' + mm + 'mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
-      'body{width:' + mm + 'mm;padding:' + (narrow ? '2mm 2.5mm' : '3mm 4mm') + ';font:' + (narrow ? '11px' : '12.5px') + '/1.35 "Courier New",ui-monospace,Menlo,monospace;color:#000}' +
-      '.c{text-align:center}.co{font-size:1.2em;font-weight:700;text-transform:uppercase}.sep{border-top:1px dashed #000;margin:6px 0}' +
-      '.row{display:flex;justify-content:space-between;gap:6px}.row b,.row span:last-child{white-space:nowrap}.nm{font-weight:700;word-break:break-word}.ln{margin:3px 0}' +
-      '.tot{font-size:1.25em;font-weight:700}.sm{font-size:.9em}.stamp{margin:6px 0;text-align:center;font-weight:700;border:2px solid #000;padding:2px}' +
-      '@media screen{body{margin:12px auto;border:1px solid #ccc;box-shadow:0 2px 10px rgba(0,0,0,.15)}}' +
-      '</style></head><body>' +
-      '<div class="c"><div class="co">' + esc(co.name || '') + '</div>' + (addr ? '<div>' + esc(addr) + '</div>' : '') +
+    const css = '.tk{box-sizing:border-box;width:' + mm + 'mm;background:#fff;padding:' + (narrow ? '2mm 2.5mm' : '3mm 4mm') + ';font:' + (narrow ? '11px' : '12.5px') + '/1.35 "Courier New",ui-monospace,Menlo,monospace;color:#000}' +
+      '.tk *{box-sizing:border-box}.tk .c{text-align:center}.tk .co{font-size:1.2em;font-weight:700;text-transform:uppercase}.tk .sep{border-top:1px dashed #000;margin:6px 0}' +
+      '.tk .row{display:flex;justify-content:space-between;gap:6px}.tk .row>span:first-child{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}.tk .row>span:last-child,.tk .row>b{flex:none}.tk .row b,.tk .row span:last-child{white-space:nowrap}.tk .nm{font-weight:700;word-break:break-word}.tk .ln{margin:3px 0}' +
+      '.tk .tot{font-size:1.25em;font-weight:700}.tk .sm{font-size:.9em}.tk .stamp{margin:6px 0;text-align:center;font-weight:700;border:2px solid #000;padding:2px}';
+    const inner = '<div class="c"><div class="co">' + esc(co.name || '') + '</div>' + (addr ? '<div>' + esc(addr) + '</div>' : '') +
       (co.phone ? '<div>Tél. ' + esc(co.phone) + '</div>' : '') + (co.ncc ? '<div>' + esc(NF.taxShort ? NF.taxShort() : 'NCC') + ' : ' + esc(co.ncc) + '</div>' : '') + '</div>' + sep +
       '<div class="c"><b>' + esc(T.label.toUpperCase()) + '</b><br>N° ' + esc(doc.number || '') + '</div>' +
       '<div class="row sm"><span>' + esc(NF.fdate(doc.issueDate)) + '</span><span>' + esc(doc.place || '') + '</span></div>' +
@@ -32,8 +28,29 @@
       '<div class="row tot"><span>' + (doc.vatEnabled ? 'TOTAL TTC' : 'TOTAL') + '</span><span>' + m(t.ttc) + '</span></div>' +
       (pays ? sep + pays + '<div class="row"><b>Reste à payer</b><b>' + m(t.rest) + '</b></div>' : '') +
       (t.paid >= t.ttc && t.ttc > 0 ? '<div class="stamp">PAYÉ</div>' : '') + sep +
-      '<div class="c sm">' + esc((doc.notes || s.notes || 'Merci pour votre confiance.').split('\n')[0]) + '</div>' +
-      '<div class="c sm">&nbsp;</div></body></html>';
+      '<div class="c sm">' + esc((doc.notes || s.notes || 'Merci pour votre confiance.').split('\n')[0]) + '</div><div class="c sm">&nbsp;</div>';
+    return { css, inner, title: T.label + ' ' + (doc.number || '') };
+  };
+  NF.ticketHtml = function (doc, mm = 80) {
+    const p = NF.ticketParts(doc, mm);
+    return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>' + esc(p.title) + '</title><style>@page{size:' + mm + 'mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}' + p.css +
+      '@media screen{.tk{margin:12px auto;border:1px solid #ccc;box-shadow:0 2px 10px rgba(0,0,0,.15)}}</style></head><body><div class="tk">' + p.inner + '</div></body></html>';
+  };
+
+  // PDF au format ticket : largeur du rouleau, hauteur adaptée au contenu
+  NF.ticketPdf = async function (doc, mm = 80) {
+    try {
+      await NF.loadScript('vendor/html2pdf.bundle.min.js');
+      const p = NF.ticketParts(doc, mm), host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
+      host.innerHTML = '<style>' + p.css + '</style><div class="tk">' + p.inner + '</div>';
+      document.body.appendChild(host);
+      const el = host.querySelector('.tk'), hmm = Math.ceil(el.offsetHeight * 25.4 / 96) + 1;
+      const blob = await window.html2pdf().set({ margin: 0, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 3, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'mm', format: [mm, hmm], orientation: 'portrait' } }).from(el).outputPdf('blob');
+      host.remove();
+      await NF.download('ticket-' + (doc.number || 'document') + '-' + mm + 'mm.pdf', blob, 'application/pdf');
+    } catch (e) { console.error(e); NF.toast('Impossible de générer le PDF du ticket : ' + (e.message || e), 'bad'); }
   };
 
   NF.printTicket = function (doc, mm) {
