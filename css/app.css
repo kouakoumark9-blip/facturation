@@ -1184,3 +1184,25 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .d-pn{display:flex;gap:18px;font-size:14.5px;margin-left:auto}.d-pn a{color:var(--pri);font-weight:600;text-decoration:none}
 @media(max-width:900px){.d-layout{grid-template-columns:1fr}.d-side{position:static;display:none}.d-art{padding:20px 18px}.d-art h1{font-size:25px}.d-table td:first-child{white-space:normal}}
 @media(max-width:1180px){.nav-main .nav-link{padding-inline:10px}}
+
+/* Documentation : manuel continu illustré */
+.d-art{max-width:880px;padding:30px 38px}
+.d-intro{font-size:17px;line-height:1.7;margin:0 0 8px}
+.d-chap{padding-top:34px;margin-top:34px;border-top:1px solid var(--line)}
+.d-chap:first-of-type{border-top:0}
+.d-art h2.d-h{font-size:27px;margin:0 0 6px;scroll-margin-top:72px}
+.d-chap{scroll-margin-top:72px}
+.d-chap h2:not(.d-h){font-size:18px}
+.d-fig{margin:22px 0}
+.d-fig img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 22px rgba(16,36,44,.1);background:#fff}
+.d-fig figcaption{margin-top:9px;font-size:13.5px;color:var(--muted);text-align:center;line-height:1.5}
+.d-toc-t{display:block;margin:4px 10px 8px;font-size:15px}
+.d-side{max-height:calc(100vh - 90px);overflow:auto}
+.d-side a span{flex:none;width:22px;height:22px;border-radius:50%;background:#eef3f1;color:var(--muted);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.d-side a.on span{background:var(--pri);color:#fff}
+@media(max-width:900px){.d-side{display:none}.d-art{padding:20px 16px}.d-art h2.d-h{font-size:23px}}
+.d-mtoc{display:none;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;padding:2px 12px}
+.d-mtoc summary{cursor:pointer;font-weight:700;padding:10px 0}
+.d-mlist a{display:flex;align-items:center;gap:8px;padding:8px 0;color:var(--ink);text-decoration:none;border-top:1px solid var(--line);font-size:15px}
+.d-mlist h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:12px 0 2px}
+@media(max-width:900px){.d-mtoc{display:block}}

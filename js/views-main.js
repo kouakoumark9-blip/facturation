@@ -69,7 +69,7 @@
         tile('#parametres-email', 'Envoi par e-mail', 'send'), tile('#parametres-relances', 'Relances', 'send'),
         tile('#parametres-formats', 'Formats des documents', 'file'), tile('#parametres-sauvegarde', 'Sauvegarde', 'download'),
         tile('#parametres-compte', 'Mon compte', 'user'), tile('#prise-en-main', 'Prise en main', 'check', 'green'), tile('#aide', 'Aide', 'chat'), '<button type="button" class="tl" data-act="logout"><span class="ti">' + icon('logout') + '</span><span class="tn">Déconnexion</span></button>']) +
-      panel('docs', 'Documentation', [tile('#documentation', 'Sommaire', 'menu', 'green'), ...(NF.DOCS || []).map(d => tile('#documentation-' + d[0], d[2], 'file')), tile('#aide', 'Questions fréquentes', 'chat'), tile('#prise-en-main', 'Prise en main', 'check', 'green')]) +
+      panel('docs', 'Documentation', [tile('#documentation', 'Sommaire', 'menu', 'green'), ...(NF.DOCS || []).map(d => tile('#documentation-' + d[0], d[2], 'file'))]) +
       '</nav>';
   };
   NF.bindTiles = function (root) {
