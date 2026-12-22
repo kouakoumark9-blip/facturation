@@ -2018,7 +2018,8 @@ window.NF = window.NF || {};
     return j || {};
   }
 
-  const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+  // Lots de 200 enregistrements au plus, et d'environ 5 Mo au plus (les pièces jointes alourdissent les documents)
+  const chunk = (arr, n) => { const out = []; let cur = [], size = 0; for (const x of arr) { const sz = JSON.stringify(x).length; if (cur.length && (cur.length >= n || size + sz > 5e6)) { out.push(cur); cur = []; size = 0; } cur.push(x); size += sz; } if (cur.length) out.push(cur); return out; };
 
   function make(health) {
     const queues = new Map();
@@ -3866,6 +3867,7 @@ window.NF = window.NF || {};
         (doc.status !== 'accepted' ? '<button class="btn" data-act="accept">' + icon('check') + 'Marquer comme accepté</button>' : '') +
         (doc.status !== 'rejected' ? '<button class="btn" data-act="reject">' + icon('x') + 'Marquer comme refusé</button>' : '') + '</div>' : '') +
       '</div>' +
+      NF.attachCard(doc) +
       '<div class="card"><h2>Client</h2><p style="margin:0"><strong>' + (contact ? '<a href="#contact-' + contact.id + '">' + esc(cl.name) + '</a>' : esc(cl.name || '—')) + '</strong><br>' +
       [cl.phone, cl.email].filter(Boolean).map(esc).join('<br>') + '</p></div>' +
       '<div class="card"><h2>Historique</h2><dl class="kv small">' +
@@ -3889,6 +3891,7 @@ window.NF = window.NF || {};
       '<div class="view-grid"><div class="paper-wrap" id="paper-wrap">' + NF.renderPaper(doc) + '</div>' + sideHtml + '</div>', 'revenus');
 
     fitPaper();
+    NF.attachBind(doc);
     NF.root.addEventListener('click', async e => {
       const a = e.target.closest('[data-act],[data-delpay]');
       if (!a) return;
@@ -5630,6 +5633,75 @@ window.NF = window.NF || {};
   };
 }
 </script>
+<script>/* Générateur de facture — fichiers joints à un document (photos, bons de commande signés, PDF…)
+   Les fichiers sont enregistrés avec le document (jamais imprimés ni envoyés). Limites : 5 fichiers, 1,5 Mo au total par document. */
+{
+  const NF = window.NF;
+  const { $, esc, icon } = NF;
+  const MAX_FILES = 5, MAX_TOTAL = 1.5e6;
+  const kb = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1000)) + ' Ko';
+  const total = doc => (doc.attachments || []).reduce((a, f) => a + (f.size || 0), 0);
+
+  // Lit un fichier ; les photos sont réduites (1600 px, JPEG) pour rester légères
+  const readFile = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Lecture impossible.')); r.readAsDataURL(file); });
+  const shrink = (url, max = 1600) => new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => res(null); img.src = url;
+  });
+  const bytes = url => Math.round((url.length - url.indexOf(',') - 1) * 3 / 4);
+
+  NF.attachFromFile = async function (file, doc) {
+    const isImg = /^image\//.test(file.type), isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isImg && !isPdf) throw new Error('« ' + file.name + ' » : seuls les images et les PDF sont acceptés.');
+    let data = await readFile(file);
+    if (isImg) { const s = await shrink(data); if (!s) throw new Error('« ' + file.name + ' » : image illisible.'); data = s; }
+    const size = bytes(data);
+    if ((doc.attachments || []).length >= MAX_FILES) throw new Error('Maximum ' + MAX_FILES + ' fichiers par document.');
+    if (total(doc) + size > MAX_TOTAL) throw new Error('« ' + file.name + ' » (' + kb(size) + ') dépasse la limite de ' + kb(MAX_TOTAL) + ' par document.');
+    return { id: NF.uid(), name: file.name.replace(/\.[^.]+$/, '') + (isImg ? '.jpg' : '.pdf'), type: isImg ? 'image/jpeg' : 'application/pdf', size, data, date: NF.today() };
+  };
+
+  NF.attachCard = function (doc) {
+    const list = doc.attachments || [], can = NF.can('write');
+    return '<div class="card" id="att-card"><h2>Fichiers joints</h2>' +
+      (list.length ? '<ul class="pay-list">' + list.map(f => '<li><span><a href="#" data-att-open="' + f.id + '">' + esc(f.name) + '</a><br><small class="muted">' + kb(f.size) + ' · ' + NF.fdate(f.date) + '</small></span>' +
+        '<button class="btn icon sm" data-att-dl="' + f.id + '" aria-label="Télécharger ' + esc(f.name) + '" title="Télécharger">' + icon('download') + '</button>' +
+        (can ? '<button class="btn icon sm danger" data-att-rm="' + f.id + '" aria-label="Retirer ' + esc(f.name) + '" title="Retirer">' + icon('trash') + '</button>' : '') + '</li>').join('') + '</ul>' : '<p class="muted small" style="margin:0 0 8px">Aucun fichier. Joignez un bon de commande signé, une photo, un justificatif…</p>') +
+      (can && list.length < MAX_FILES ? '<label class="btn" style="width:100%;cursor:pointer">' + icon('plus') + 'Ajouter un fichier<input type="file" id="att-input" accept="image/*,application/pdf" multiple hidden></label>' : '') +
+      '<small class="muted">Images et PDF · ' + MAX_FILES + ' fichiers, ' + kb(MAX_TOTAL) + ' au plus. Jamais imprimés ni envoyés avec le document.</small></div>';
+  };
+
+  const blobOf = f => { const [h, b] = f.data.split(','), bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: f.type }); };
+
+  NF.attachBind = function (doc) {
+    $('#att-input')?.addEventListener('change', async e => {
+      const files = [...e.target.files]; e.target.value = '';
+      for (const f of files) {
+        try { doc.attachments = [...(doc.attachments || []), await NF.attachFromFile(f, doc)]; }
+        catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
+      }
+      try { await NF.data.put('documents', doc); } catch (ex) { NF.toast(ex.message || 'Enregistrement impossible.', 'bad'); }
+      NF.route();
+    });
+    $('#att-card')?.addEventListener('click', async e => {
+      const o = e.target.closest('[data-att-open]'), d = e.target.closest('[data-att-dl]'), r = e.target.closest('[data-att-rm]');
+      const f = (doc.attachments || []).find(x => x.id === (o || d || r)?.dataset[o ? 'attOpen' : d ? 'attDl' : 'attRm']);
+      if (!f) return;
+      if (o) { e.preventDefault(); if (NF.IN_ARTIFACT) return NF.download(f.name, blobOf(f), f.type); const w = window.open(URL.createObjectURL(blobOf(f)), '_blank'); if (!w) NF.download(f.name, blobOf(f), f.type); }
+      if (d) NF.download(f.name, blobOf(f), f.type);
+      if (r && await NF.confirm('Retirer le fichier', '« ' + f.name + ' » sera retiré de ce document.', { ok: 'Retirer', danger: true })) {
+        doc.attachments = doc.attachments.filter(x => x.id !== f.id); await NF.data.put('documents', doc); NF.route();
+      }
+    });
+  };
+}
+</script>
 <script>/* Générateur de facture — relevé de compte client, prise en main, aide */
 {
   const NF = window.NF;
@@ -6091,6 +6163,9 @@ window.NF = window.NF || {};
       '<h2>Rapport de TVA</h2><p>Rapports → <strong>TVA</strong> : la TVA collectée sur vos factures (moins les avoirs) par mois et par taux, la TVA récupérable de vos dépenses, et la TVA à reverser (ou le crédit de TVA) pour l\'exercice choisi. Pour que les dépenses comptent, indiquez le taux de TVA récupérable dans chaque dépense.</p>' +
       '<div class="d-tip"><strong>À savoir</strong> Le rapport compte la TVA à la date de chaque document. Il est indicatif : confirmez la méthode et les taux avec votre administration fiscale ou votre comptable.</div>' +
       '<h2>Échéancier</h2><p>Rapports → <strong>Échéancier</strong> : les factures non réglées classées par date d\'échéance (en retard, cette semaine, 8 à 14 jours, jusqu\'à plus de 60 jours), les dépenses à payer et le solde prévisionnel. Chaque facture est un lien vers son document.</p>', []],
+    ['fichiers-joints', 'Ventes', 'Fichiers joints', "Joindre une photo ou un PDF à un document.",
+      '<p>Sur la page d\'un document, la carte <strong>Fichiers joints</strong> permet d\'ajouter un bon de commande signé, une photo de la marchandise, un justificatif de paiement… Cliquez sur « Ajouter un fichier » (ou sur l\'appareil photo de votre téléphone).</p>' +
+      '<ul><li>Images et PDF uniquement, jusqu\'à <strong>5 fichiers</strong> et <strong>1,5 Mo au total</strong> par document. Les photos sont automatiquement réduites.</li><li>Cliquez sur le nom pour ouvrir le fichier, sur la flèche pour le télécharger, sur la corbeille pour le retirer.</li><li>Les fichiers restent dans l\'application : ils ne sont <strong>jamais imprimés</strong> ni envoyés avec le document. Les lecteurs peuvent les consulter mais pas les modifier.</li></ul>', []],
     ['comptabilite', 'Gestion', 'Comptabilité simplifiée', "Journal, grand livre, balance, résultat et bilan simplifié.",
       '<p>Le menu <strong>Règlements et suivi → Comptabilité</strong> construit automatiquement vos écritures à partir de ce que vous saisissez déjà : factures, avoirs, règlements reçus et dépenses. Vous n\'avez rien à ressaisir.</p>' +
       '<h2>Les cinq états</h2><ul><li><strong>Journal</strong> : toutes les écritures par date, filtrables par journal (ventes, achats, caisse, banque, Mobile Money).</li><li><strong>Grand livre</strong> : le détail d\'un compte avec son solde qui évolue.</li><li><strong>Balance</strong> : le total de chaque compte, avec une vérification « débit = crédit ».</li><li><strong>Compte de résultat</strong> : produits moins charges = bénéfice ou perte de l\'année.</li><li><strong>Bilan simplifié</strong> : ce que vous possédez (clients, caisse, banque, Mobile Money, matériel) et ce que vous devez (fournisseurs, TVA).</li></ul>' +

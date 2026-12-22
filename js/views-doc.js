@@ -442,6 +442,7 @@
         (doc.status !== 'accepted' ? '<button class="btn" data-act="accept">' + icon('check') + 'Marquer comme accepté</button>' : '') +
         (doc.status !== 'rejected' ? '<button class="btn" data-act="reject">' + icon('x') + 'Marquer comme refusé</button>' : '') + '</div>' : '') +
       '</div>' +
+      NF.attachCard(doc) +
       '<div class="card"><h2>Client</h2><p style="margin:0"><strong>' + (contact ? '<a href="#contact-' + contact.id + '">' + esc(cl.name) + '</a>' : esc(cl.name || '—')) + '</strong><br>' +
       [cl.phone, cl.email].filter(Boolean).map(esc).join('<br>') + '</p></div>' +
       '<div class="card"><h2>Historique</h2><dl class="kv small">' +
@@ -465,6 +466,7 @@
       '<div class="view-grid"><div class="paper-wrap" id="paper-wrap">' + NF.renderPaper(doc) + '</div>' + sideHtml + '</div>', 'revenus');
 
     fitPaper();
+    NF.attachBind(doc);
     NF.root.addEventListener('click', async e => {
       const a = e.target.closest('[data-act],[data-delpay]');
       if (!a) return;

@@ -235,7 +235,7 @@ const putRecord = (accountId, col, obj) => {
 };
 route('PUT', '/api/c/([a-z]+)/([A-Za-z0-9_-]+)', async (req, res, m) => {
   const { account } = needRole(req, ...WRITERS);
-  const b = await readBody(req, 1.5e6);
+  const b = await readBody(req, 3.2e6);
   if (b.id !== m[2]) throw new HttpError(400, 'bad_record', 'Identifiant incohérent.');
   putRecord(account.id, m[1], b); return { ok: true };
 });

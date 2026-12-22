@@ -33,7 +33,8 @@
     return j || {};
   }
 
-  const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+  // Lots de 200 enregistrements au plus, et d'environ 5 Mo au plus (les pièces jointes alourdissent les documents)
+  const chunk = (arr, n) => { const out = []; let cur = [], size = 0; for (const x of arr) { const sz = JSON.stringify(x).length; if (cur.length && (cur.length >= n || size + sz > 5e6)) { out.push(cur); cur = []; size = 0; } cur.push(x); size += sz; } if (cur.length) out.push(cur); return out; };
 
   function make(health) {
     const queues = new Map();

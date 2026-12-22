@@ -242,6 +242,10 @@ async function run() {
   r = await MC.req('POST', '/api/companies/switch', { id: co2 }); r = await MC.req('POST', '/api/check-password', { password: 'nouveaumdp88' }); ok(r.json.ok === true, 'le mot de passe est vérifié sur le compte principal depuis une société');
   r = await MC.req('DELETE', '/api/account'); ok(r.status === 200, 'suppression de la société 2');
   r = await new Client().req('POST', '/api/login', { email: 'multi@exemple.ci', password: 'nouveaumdp88' }); ok(r.status === 200, 'le compte principal existe toujours');
+  // Fichiers joints : un document de 2 Mo est accepté, au-delà de 3,2 Mo il est refusé
+  const PJ = new Client(); await PJ.req('POST', '/api/signup', { email: 'pj@exemple.ci', password: 'motdepasse1', name: 'pj-test' });
+  r = await PJ.req('PUT', '/api/c/documents/doc-pj', { id: 'doc-pj', number: 'PJ', attachments: [{ id: 'f1', name: 'a.pdf', data: 'x'.repeat(2e6) }] }); ok(r.status === 200, 'document avec 2 Mo de pièces jointes accepté → ' + r.status);
+  let refused = false; try { r = await PJ.req('PUT', '/api/c/documents/doc-pj2', { id: 'doc-pj2', number: 'PJ', attachments: [{ id: 'f1', data: 'x'.repeat(3.5e6) }] }); refused = r.status === 413; } catch (e) { refused = true; } ok(refused, 'document de 3,5 Mo refusé');
   console.log(fails ? '\n' + fails + ' ÉCHEC(S)' : '\nTOUT EST OK');
 }
 
