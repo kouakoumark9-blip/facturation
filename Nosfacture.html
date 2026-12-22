@@ -2942,8 +2942,9 @@ window.NF = window.NF || {};
     const panel = (key, title, items) => '<section class="mg" data-mg="' + key + '"><h2>' + esc(title) + '</h2><div class="tgrid">' + items.filter(Boolean).join('') + '</div></section>';
     return '<nav class="tiles mega-tiles" aria-label="Sous-menus">' +
       panel('ventes', 'Ventes', [
+        tile('#factures', 'Mes factures', 'receipt', 'blue'),
         ...NF.enabledTypes().map(t => tile('#' + NF.TYPES[t].route, NF.TYPES[t].newLabel, ico[t] || 'file', t === 'facture' ? 'pink' : t === 'devis' ? 'green' : '')),
-        tile('#revenus', 'Tous les revenus', 'copy', 'blue'), tile('#factures', 'Factures', 'receipt', 'blue'),
+        tile('#revenus', 'Tous les revenus', 'copy', 'blue'),
         NF.typeOn('devis') && tile('#devis', 'Devis', 'file', 'blue'), tile('#revenus-comptables', 'Documents comptables', 'copy', 'blue'),
         tile('#autres-documents', 'Autres documents', 'menu', 'blue')]) +
       panel('articles', 'Articles et tiers', [
