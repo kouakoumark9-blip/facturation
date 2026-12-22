@@ -436,7 +436,7 @@
       '<div class="page-head"><h1>' + esc(T.label) + ' ' + esc(doc.number) + ' ' + NF.badge(st) + (doc.demo ? ' <span class="badge demo">Démo</span>' : '') + '</h1></div>' +
       '<div class="docbar"><div class="grp">' +
       '<button class="btn ghost" data-act="send">' + icon('send') + 'Envoyer</button>' +
-      NF.dd(icon('print') + 'Imprimer ' + icon('down', 'car'), [...(!NF.IN_ARTIFACT ? [{ act: 'print', label: 'Imprimer', icon: 'print' }] : []), { act: 'pdf', label: 'Imprimer en PDF', icon: 'file' }], { btnCls: 'btn ghost' }) +
+      NF.dd(icon('print') + 'Imprimer ' + icon('down', 'car'), [...(!NF.IN_ARTIFACT ? [{ act: 'print', label: 'Imprimer', icon: 'print' }] : []), { act: 'pdf', label: 'Imprimer en PDF', icon: 'file' }, '-', { act: 'ticket80', label: 'Ticket thermique 80 mm', icon: 'receipt' }, { act: 'ticket58', label: 'Ticket thermique 58 mm', icon: 'receipt' }], { btnCls: 'btn ghost' }) +
       NF.dd(icon('download') + 'Exporter ' + icon('down', 'car'), [{ act: 'pdf', label: 'Télécharger le PDF', icon: 'file' }, { act: 'html', label: 'Télécharger en fichier HTML', icon: 'file' }], { btnCls: 'btn ghost' }) +
       NF.dd(icon('plus') + 'Créer / Plus ' + icon('down', 'car'), more.filter(i => i.act !== 'html' && i.act !== 'delete').filter((i, k, a) => !(i === '-' && (k === a.length - 1 || k === 0))), { btnCls: 'btn ghost' }) +
       '</div><div class="grp">' +
@@ -458,6 +458,8 @@
       const act = a.dataset.act;
       if (act === 'pdf') { a.disabled = true; await NF.downloadPdf(doc); a.disabled = false; }
       if (act === 'print') window.print();
+      if (act === 'ticket80') NF.printTicket(doc, 80);
+      if (act === 'ticket58') NF.printTicket(doc, 58);
       if (act === 'html') NF.download(NF.docFilename(doc).replace(/\.pdf$/, '.html'), NF.docHtml(doc), 'text/html;charset=utf-8');
       if (act === 'send') NF.sendModal(doc);
       if (act === 'recur') {
