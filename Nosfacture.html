@@ -4777,6 +4777,26 @@ window.NF = window.NF || {};
       NF.state.documents[d.id] = d; // pour la numérotation suivante
       docs.push(d);
     }
+    // 30 factures supplémentaires : clients et prestations variés, payées, partielles ou impayées
+    const more = [['Pharmacie Les Lagunes', 'Boulevard Latrille'], ['Ets Traoré & Fils', 'Marché principal'], ['Hôtel Le Baobab', 'Avenue du Commerce'], ['Boulangerie Délice du Nord', 'Quartier Commerce'], ['Cabinet Yao Conseil', 'Rue du Commerce'], ['Groupe Scolaire Les Étoiles', 'Centre-ville'], ['AgriSud Coopérative', 'Route de la côte'], ['Transports Diallo Express', 'Gare routière'], ['Salon Belle Époque', 'Rue 12'], ['Clinique Sainte-Marie', 'Zone 4'], ['Restaurant Chez Maman Awa', 'Angré'], ['Quincaillerie Ouattara', 'Sicogi'], ['Imprimerie Moderne CI', 'Zone 3'], ['Digital Wave SAS', 'Plateau']].map(([name, address], i) => mk({ kind: 'client', name, contactName: '', phone: MKT.dial + ' 07 ' + (10 + i * 5) + ' ' + (20 + i * 3) + ' ' + (30 + i * 4) + ' ' + (40 + i * 2), email: 'contact@' + name.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').slice(0, 12) + '.example', address, city: MKT.city, country: MKT.name, ncc: String(1900000 + i * 7311) + ' ' + 'ABCDEFGHJK'[i % 10], rccm: '', notes: '' }));
+    const cat = [['Identité visuelle (logo et charte)', 'forfait', 250000], ['Impression de flyers A5 (1000 ex.)', 'lot', 45000], ['Banderole 3 m × 1 m', 'pièce', 28000], ['Formation bureautique (2 jours)', 'jour', 150000], ['Câblage informatique', 'point', 12000], ['Imprimante multifonction', 'pièce', 165000], ['Onduleur 1000 VA', 'pièce', 72000], ['Audit comptable annuel', 'forfait', 500000], ['Tenue de comptabilité', 'mois', 90000], ['Déclaration fiscale annuelle', 'forfait', 120000], ['Gestion de campagne Facebook', 'mois', 140000], ['Shooting photo produits', 'demi-journée', 95000], ['Vidéo promotionnelle 60 s', 'forfait', 380000], ['Transport et livraison', 'forfait', 15000], ['Installation de caméras de surveillance', 'forfait', 280000], ['Contrat de support informatique', 'trimestre', 210000], ["Conception d'application mobile", 'forfait', 1200000], ['Consultation stratégique', 'heure', 25000], ['Climatisation split 12000 BTU', 'pièce', 295000], ['Création de site web vitrine', 'forfait', 450000], ['Hébergement et nom de domaine', 'an', 60000]];
+    const mprod = cat.map(([name, unit, price], i) => mk({ name, code: 'SRV-' + String(i + 1).padStart(2, '0'), kind: /pièce|lot/.test(unit) ? 'produit' : 'service', unit, price: sc(price), vat, description: '' }));
+    await NF.data.putMany('contacts', more); await NF.data.putMany('products', mprod);
+    const pay = ['Virement bancaire', 'Orange Money', 'Wave', 'MTN MoMo', 'Espèces', 'Chèque'];
+    let sd = 7; const rnd = n => { sd = (sd * 9301 + 49297) % 233280; return Math.floor(sd / 233280 * n); };
+    for (let i = 0; i < 30; i++) {
+      const c = more[i % more.length], issueDate = ago(340 - i * 11), items = [], used = new Set();
+      for (let n = 1 + rnd(4); items.length < n;) { const k = rnd(mprod.length); if (used.has(k)) continue; used.add(k); const p = mprod[k]; items.push({ id: NF.uid(), productId: p.id, name: p.name, desc: '', qty: /pièce|point|heure|mois|jour/.test(p.unit) ? 1 + rnd(6) : 1, unit: p.unit, price: p.price, discount: rnd(4) === 0 ? [5, 10, 15][rnd(3)] : 0, vat: 0 }); }
+      const method = pay[rnd(pay.length)];
+      const d = NF.newDoc('facture', { clientId: c.id, client: { name: c.name, contactName: '', address: c.address, city: c.city, country: c.country, ncc: c.ncc, rccm: '', email: c.email, phone: c.phone }, items, issueDate, saleDate: issueDate, paymentMethod: pm(method), demo: true });
+      d.dueDate = NF.addDays(issueDate, 30); d.number = NF.nextNumber('facture', issueDate);
+      const t = NF.calc(d), r = rnd(10);
+      if (r < 5) d.payments = [{ id: NF.uid(), date: NF.addDays(issueDate, 6), amount: t.ttc, method: pm(method) }];
+      else if (r < 8) d.payments = [{ id: NF.uid(), date: NF.addDays(issueDate, 6), amount: Math.round(t.ttc * 0.4 / 1000) * 1000 || Math.round(t.ttc * 0.4), method: pm(method) }];
+      d.totals = NF.calc(d); d.createdAt = NF.parseDate(issueDate).getTime() + 9 * 3600000;
+      NF.state.documents[d.id] = d; docs.push(d);
+    }
+    contacts.push(...more); products.push(...mprod);
     await NF.data.putMany('documents', docs);
     const exp = (days, sup, category, description, amount, method, paid = true) => mk({ date: ago(days), number: '', supplierId: sup ? contacts[sup].id : '', supplier: sup ? contacts[sup].name : '', category, description, amount: sc(amount), vat: category === 'Loyer' || category === 'Salaires et charges' || category === 'Frais bancaires et Mobile Money' ? 0 : vat, paid, method: pm(method), currency: S.currency });
     const expenses = [
