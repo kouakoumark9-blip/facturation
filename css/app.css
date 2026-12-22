@@ -1065,3 +1065,12 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .auth-body .lead{font-weight:400;color:var(--muted);font-size:15px}
 .auth-links{line-height:1.7}
 .auth-foot .btn{text-transform:none;letter-spacing:0;font-size:16px}
+
+/* Actions groupées */
+.bulkbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;background:var(--ink,#12232d);color:#fff;padding:10px 14px;border-radius:14px;box-shadow:0 12px 32px rgba(10,25,35,.35);animation:toastin .2s ease-out;max-width:calc(100vw - 24px)}
+.bulkbar .bb-n{padding:0 6px;font-size:15px}
+.bulkbar .btn{min-height:38px}
+.bulkbar .btn.ghost{background:transparent;border-color:rgba(255,255,255,.3);color:#fff}
+.bulkbar .btn.danger{background:#c0392b;border-color:#c0392b;color:#fff}
+.bulkbar .btn.danger:hover{background:#a93226}
+@media print{.bulkbar{display:none}}

@@ -33,7 +33,7 @@
       '<button class="btn full" type="submit">Rechercher</button>' +
       '<button class="linklike more" type="button" id="ct-reset">Réinitialiser les filtres</button></form></aside>';
     const main = '<section class="list-main"><div class="page-head"><h1>Liste des contacts</h1><div class="actions">' +
-      NF.dd(icon('gear') + icon('down', 'car'), [{ act: 'csv', label: 'Exporter en CSV (Excel)' }, { act: 'copy', label: 'Copier le tableau' }], { right: true, btnCls: 'btn sm', cls: 'gear' }) +
+      NF.dd(icon('gear') + icon('down', 'car'), [{ act: 'import-ct', label: 'Importer des contacts (CSV)' }, { act: 'csv', label: 'Exporter en CSV (Excel)' }, { act: 'copy', label: 'Copier le tableau' }], { right: true, btnCls: 'btn sm', cls: 'gear' }) +
       '</div></div><div id="ct-out"></div></section>';
     NF.render('<div class="listing">' + side + main + '</div>', 'contacts', { noWrap: true, noFooter: true });
 
@@ -204,6 +204,7 @@
     const st = NF.productsView || (NF.productsView = { q: '' });
     const cur = NF.state.settings.currency;
     NF.render('<div class="page-head"><h1>Produits et services</h1><div class="actions">' +
+      '<button class="btn" data-act="import-pr">' + icon('download') + 'Importer</button>' +
       '<button class="btn" data-act="csv">' + icon('download') + 'Exporter</button>' +
       '<button class="btn pri" data-act="new">' + icon('plus') + 'Nouveau produit</button></div></div>' +
       '<div class="card"><div class="toolbar"><input type="search" id="pr-q" placeholder="Rechercher un produit ou une référence" value="' + esc(st.q) + '" aria-label="Rechercher un produit"></div><div id="pr-out"></div></div>', 'produits');
