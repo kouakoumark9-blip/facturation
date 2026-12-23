@@ -1264,6 +1264,40 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .docbar .btn.ghost,.docbar .dd>.btn.ghost{background-color:#fff;border-color:var(--line);background-image:linear-gradient(180deg,rgba(255,255,255,.9),rgba(0,0,0,.04));box-shadow:inset 0 1px 0 #fff,0 3px 0 rgba(0,0,0,.16),0 5px 8px rgba(0,0,0,.08);transform:translateY(-1px);margin-bottom:3px}
 .docbar .btn.ghost:hover{background-color:#fff;box-shadow:inset 0 1px 0 #fff,0 4px 0 rgba(0,0,0,.18),0 7px 12px rgba(0,0,0,.12);transform:translateY(-2px)}
 .docbar .btn.ghost:active,.docbar .dd.open>.btn.ghost{transform:translateY(2px);box-shadow:inset 0 2px 4px rgba(0,0,0,.18),0 1px 0 rgba(0,0,0,.16)}
+
+/* ===== Menus en relief (3D) ===== */
+/* Barre du haut : onglets en touches surélevées, l'onglet actif est enfoncé */
+@media(min-width:901px){
+  .nav-main{gap:8px}
+  .nav-link{height:38px;border-bottom:0;border-radius:9px;background-image:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 55%,rgba(0,0,0,.14));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 0 rgba(0,0,0,.5),0 5px 8px rgba(0,0,0,.25);transform:translateY(-1px);transition:transform .08s ease,box-shadow .08s ease,background-color .15s ease}
+  .nav-link:hover{background-color:var(--nav2);transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 4px 0 rgba(0,0,0,.5),0 7px 12px rgba(0,0,0,.3)}
+  .nav-link.on,.nav-link[data-mega].open,.nav-link:active{background-color:var(--nav2);transform:translateY(2px);box-shadow:inset 0 3px 6px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.12);background-image:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.02))}
+  .nav-link.on::after{content:"";position:absolute}
+  .nav-home{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 0 rgba(0,0,0,.4),0 5px 8px rgba(0,0,0,.25);background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(0,0,0,.08));transform:translateY(-1px);transition:transform .08s ease,box-shadow .08s ease}
+  .nav-home:hover{transform:translateY(-2px)}
+  .nav-home:active{transform:translateY(2px);box-shadow:inset 0 3px 6px rgba(0,0,0,.4)}
+}
+/* Grand menu : tuiles surélevées */
+.mega .tl{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 0 rgba(0,0,0,.35),0 8px 14px rgba(0,0,0,.18);background-image:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0) 50%,rgba(0,0,0,.12));transform:translateY(-1px);transition:transform .08s ease,box-shadow .08s ease,filter .15s}
+.mega .tl:hover{filter:brightness(1.08);transform:translateY(-3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 0 rgba(0,0,0,.35),0 12px 18px rgba(0,0,0,.22)}
+.mega .tl:active{transform:translateY(3px);box-shadow:inset 0 3px 6px rgba(0,0,0,.35),0 1px 0 rgba(0,0,0,.35)}
+.mega .mg .tgrid{padding-bottom:8px}
+/* Menus déroulants : panneau épais, entrées en touches */
+.dd-menu{border-radius:12px;border:1px solid var(--line);box-shadow:0 4px 0 rgba(0,0,0,.14),0 14px 28px rgba(0,0,0,.24);padding:8px}
+.dd-menu a,.dd-menu button{border-radius:8px;margin-bottom:2px;transition:transform .08s ease,box-shadow .08s ease,background-color .12s}
+.dd-menu a:hover,.dd-menu button:hover{background-color:#fff;background-image:linear-gradient(180deg,#fff,var(--panel2));box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(0,0,0,.18),0 3px 6px rgba(0,0,0,.10);transform:translateY(-1px)}
+.dd-menu a:active,.dd-menu button:active{transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(0,0,0,.18)}
+.dd-menu hr{margin:6px 4px}
+/* Liste des catégories à gauche */
+.cats a{border-radius:8px;margin-bottom:4px;transition:transform .08s ease,box-shadow .08s ease}
+.cats a:hover{background-color:#fff;box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(0,0,0,.14),0 3px 6px rgba(0,0,0,.08);transform:translateY(-1px)}
+.cats a.on{background-color:#fff;box-shadow:inset 0 2px 5px rgba(0,0,0,.16),0 1px 0 #fff;transform:translateY(1px)}
+@media print{.nav-link,.mega .tl,.dd-menu{box-shadow:none!important;background-image:none!important}}
+@media(prefers-reduced-motion:reduce){.nav-link,.mega .tl,.dd-menu a,.dd-menu button,.cats a{transition:none}}
+@media(max-width:900px){
+  .nav-main .nav-link{border-radius:9px;margin:5px 8px;width:calc(100% - 16px);background-image:linear-gradient(180deg,rgba(255,255,255,.14),rgba(0,0,0,.12));box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 3px 0 rgba(0,0,0,.5);transition:transform .08s ease,box-shadow .08s ease}
+  .nav-main .nav-link:active,.nav-main .nav-link.open{transform:translateY(2px);box-shadow:inset 0 3px 6px rgba(0,0,0,.45)}
+}
 </style>
 </head>
 <body>
