@@ -1240,6 +1240,30 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 /* Liste des documents : colonnes plus serrées pour que toutes tiennent à l'écran */
 @media(min-width:861px){.ct-tbl#doc-list th,.ct-tbl#doc-list td{padding-left:6px;padding-right:6px;font-size:13px}.ct-tbl#doc-list td.num,.ct-tbl#doc-list th.num{white-space:nowrap}.ct-tbl#doc-list td.prodcell{max-width:120px}.ct-tbl#doc-list .nowrap{white-space:nowrap}.ct-wrap:has(#doc-list){overflow-x:auto}}
 @media(min-width:861px){.ct-wrap:has(#doc-list .dd.open){padding-bottom:230px;transition:none}}
+
+/* ===== Boutons en relief (3D) : reflet en haut, tranche en bas, enfoncement au clic ===== */
+.btn:not(.ghost):not(.icon.ghost),.dd>.btn:not(.ghost){
+  background-image:linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.08) 48%,rgba(0,0,0,.07) 100%);
+  border-bottom-width:1px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.10),0 3px 0 rgba(0,0,0,.26),0 5px 8px rgba(0,0,0,.14);
+  transform:translateY(-1px);
+  margin-bottom:3px;
+  transition:transform .08s ease,box-shadow .08s ease,filter .15s ease,background-color .15s ease;
+}
+.btn:not(.ghost):not([disabled]):hover{filter:brightness(1.05);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(0,0,0,.10),0 4px 0 rgba(0,0,0,.26),0 7px 12px rgba(0,0,0,.18);transform:translateY(-2px)}
+.btn:not(.ghost):not([disabled]):active,.dd.open>.btn:not(.ghost){transform:translateY(2px);box-shadow:inset 0 2px 4px rgba(0,0,0,.25),0 1px 0 rgba(0,0,0,.26);filter:none}
+.btn[disabled]{background-image:none;box-shadow:none;transform:none;filter:grayscale(.3)}
+.btn.sm,.btn.icon{margin-bottom:2px}
+.btn:not(.ghost):focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 45%,transparent);outline-offset:2px}
+.btn.danger:not(.solid){background-color:#fff}
+/* à plat dans les barres sombres, les cellules de tableau compactes et à l'impression */
+.bulkbar .btn,.tbl .btn.icon{margin-bottom:0}
+@media print{.btn{box-shadow:none!important;background-image:none!important;transform:none!important}}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}}
+/* Barre d'actions du document : boutons aussi en relief */
+.docbar .btn.ghost,.docbar .dd>.btn.ghost{background-color:#fff;border-color:var(--line);background-image:linear-gradient(180deg,rgba(255,255,255,.9),rgba(0,0,0,.04));box-shadow:inset 0 1px 0 #fff,0 3px 0 rgba(0,0,0,.16),0 5px 8px rgba(0,0,0,.08);transform:translateY(-1px);margin-bottom:3px}
+.docbar .btn.ghost:hover{background-color:#fff;box-shadow:inset 0 1px 0 #fff,0 4px 0 rgba(0,0,0,.18),0 7px 12px rgba(0,0,0,.12);transform:translateY(-2px)}
+.docbar .btn.ghost:active,.docbar .dd.open>.btn.ghost{transform:translateY(2px);box-shadow:inset 0 2px 4px rgba(0,0,0,.18),0 1px 0 rgba(0,0,0,.16)}
 </style>
 </head>
 <body>
