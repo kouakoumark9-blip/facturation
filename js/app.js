@@ -81,7 +81,7 @@
     [/^modifier-contact-([a-z0-9]+)$/, m => NF.views.contactEdit(m[1])],
     [/^produits$/, () => NF.views.products()],
     [/^comptabilite(?:-(journal|grandlivre|balance|resultat|bilan))?$/, m => NF.views.accounting(m[1] || 'journal')],
-    [/^rapports(?:-(ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'ventes')],
+    [/^rapports(?:-(decision|commissions|ventes|clients|produits|impayes|echeancier|tva|resultat))?$/, m => NF.views.reports(m[1] || 'decision')],
     [/^parametres(?:-(compte|entreprise|organisation|options|documents|impression|numerotation|email|relances|formats|societes|equipe|sauvegarde))?$/, m => NF.views.settings(m[1] === 'documents' ? 'options' : m[1] || 'compte')],
     [/^releve-([a-z0-9]+)$/, m => NF.views.releve(m[1])],
     [/^prise-en-main$/, () => NF.views.onboarding()],

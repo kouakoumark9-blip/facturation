@@ -3,7 +3,7 @@
   const NF = window.NF;
   const { $, esc, icon } = NF;
   const docTotals = d => d.totals || NF.calc(d);
-  const TABS = [['ventes', 'CA'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['echeancier', 'Échéancier'], ['tva', 'TVA'], ['resultat', 'Revenus et dépenses']];
+  const TABS = [['decision', 'Décisionnel'], ['ventes', 'CA'], ['commissions', 'Commissions'], ['clients', 'Par client'], ['produits', 'Par produit'], ['impayes', 'Impayés'], ['echeancier', 'Échéancier'], ['tva', 'TVA'], ['resultat', 'Revenus et dépenses']];
 
   NF.views.reports = function (tab) {
     const s = NF.state.settings, cur = s.currency, m = v => NF.money(v, cur);
@@ -122,6 +122,56 @@
       csv = [['Mois', 'Ventes HT', 'TVA collectée', 'TVA récupérable', 'TVA nette'], rows.map(r => [r.m, NF.csvNum(r.base), NF.csvNum(r.col), NF.csvNum(r.ded), NF.csvNum(r.col - r.ded)])];
     }
 
+
+    if (tab === 'decision') {
+      const prev = NF.data.list('documents').filter(d => d.status !== 'cancelled' && !d.test && d.currency === cur && (NF.SALES_TYPES.includes(d.type) || d.type === 'avoir') && String(d.issueDate).slice(0, 4) === String(year - 1));
+      const sum = (list, f) => list.reduce((a, d) => a + sign(d) * f(docTotals(d)), 0);
+      const ca = sum(sales, t => t.ttc), caHt = sum(sales, t => t.ht), paid = sum(sales, t => t.paid), caPrev = sum(prev, t => t.ttc);
+      const exp = expenses.reduce((a, x) => a + NF.expenseTotals(x).ht, 0), res = caHt - exp;
+      const open = sales.filter(d => NF.SALES_TYPES.includes(d.type)), rest = open.reduce((a, d) => a + Math.max(0, docTotals(d).rest || 0), 0);
+      const today = NF.today(), late = open.filter(d => d.dueDate && d.dueDate < today).reduce((a, d) => a + Math.max(0, docTotals(d).rest || 0), 0);
+      const growth = caPrev ? (ca - caPrev) / caPrev * 100 : null, rate = ca ? paid / ca * 100 : 0, margin = caHt ? res / caHt * 100 : 0;
+      const months = NF.MONTHS.map((mn, i) => ({ m: mn, a: sales.filter(d => +d.issueDate.slice(5, 7) === i + 1).reduce((a, d) => a + sign(d) * docTotals(d).ht, 0), b: expenses.filter(x => +x.date.slice(5, 7) === i + 1).reduce((a, x) => a + NF.expenseTotals(x).ht, 0), title: NF.MONTHS_FULL[i] }));
+      months.forEach(v => v.title += ' : ventes ' + m(v.a) + ' · dépenses ' + m(v.b));
+      const cl = {}; sales.forEach(d => { const k = d.clientId || 'n:' + d.client?.name, r = cl[k] = cl[k] || { name: d.client?.name || '—', v: 0 }; r.v += sign(d) * docTotals(d).ttc; });
+      const top = Object.values(cl).sort((a, b) => b.v - a.v).slice(0, 5), pr = {};
+      sales.forEach(d => d.items.forEach(l => { if (l.kind) return; const r = pr[l.productId || NF.norm(l.name)] = pr[l.productId || NF.norm(l.name)] || { name: l.name || '—', v: 0 }; r.v += sign(d) * NF.lineCalc(l, d.vatEnabled !== false).ht; }));
+      const topP = Object.values(pr).sort((a, b) => b.v - a.v).slice(0, 5);
+      const kpi = (l, v, sub, bad) => '<div class="card" style="margin:0"><small class="muted">' + l + '</small><br><strong style="font-size:21px;color:' + (bad ? 'var(--bad)' : 'inherit') + '">' + v + '</strong>' + (sub ? '<br><small class="muted">' + sub + '</small>' : '') + '</div>';
+      const rank = (list, tot) => list.length ? list.map(r => '<div class="hbar" style="margin-bottom:10px"><small><strong>' + esc(r.name) + '</strong> — ' + m(r.v) + '</small><div class="track"><div class="fill" style="width:' + Math.max(1, r.v / (tot || 1) * 100) + '%"></div></div></div>').join('') : '<p class="muted">Aucune donnée en ' + year + '.</p>';
+      body = '<div class="card"><h2>Vue d\'ensemble ' + year + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">' +
+        kpi('Chiffre d\'affaires TTC', m(ca), growth === null ? 'Pas d\'année précédente' : (growth >= 0 ? '▲ +' : '▼ ') + NF.num(growth) + ' % vs ' + (year - 1), growth !== null && growth < 0) +
+        kpi('Encaissé', m(paid), NF.num(rate) + ' % du chiffre d\'affaires') +
+        kpi('Reste à encaisser', m(rest), late ? 'dont ' + m(late) + ' en retard' : 'Aucun retard', late > 0) +
+        kpi('Dépenses HT', m(exp)) +
+        kpi('Résultat (ventes HT − dépenses HT)', m(res), 'Marge : ' + NF.num(margin) + ' %', res < 0) + '</div></div>' +
+        '<div class="card"><h2>Ventes et dépenses par mois (HT)</h2>' + bars(months, { pair: true }) + '<p class="legend"><span><i style="background:var(--pri)"></i>Ventes</span><span><i style="background:var(--brown)"></i>Dépenses</span></p></div>' +
+        '<div class="grid g2" style="gap:16px;align-items:start"><div class="card" style="margin:0"><h2>Meilleurs clients</h2>' + rank(top, ca) + '</div><div class="card" style="margin:0"><h2>Produits et services les plus vendus (HT)</h2>' + rank(topP, caHt) + '</div></div>';
+      csv = [['Indicateur', 'Valeur'], [['Chiffre d\'affaires TTC', NF.csvNum(ca)], ['Encaissé', NF.csvNum(paid)], ['Reste à encaisser', NF.csvNum(rest)], ['En retard', NF.csvNum(late)], ['Dépenses HT', NF.csvNum(exp)], ['Résultat', NF.csvNum(res)]]];
+    }
+
+    if (tab === 'commissions') {
+      const people = (s.salespeople || []).filter(p => p && p.name);
+      const key = n => String(n || '').trim().toLowerCase();
+      const rows = people.map(p => ({ p, n: 0, ca: 0, paid: 0, com: 0 }));
+      let none = 0;
+      sales.filter(d => NF.SALES_TYPES.includes(d.type) || d.type === 'avoir').forEach(d => {
+        const r = rows.find(x => key(x.p.name) === key(d.salesperson)); if (!r) { if (!d.salesperson) none++; return; }
+        const t = docTotals(d), k = sign(d), base = t.ttc ? t.paid * t.ht / t.ttc : 0;
+        if (k > 0) r.n++; r.ca += k * t.ht; r.paid += k * base; r.com += k * base * (+r.p.rate || 0) / 100;
+      });
+      const tot = rows.reduce((a, r) => ({ ca: a.ca + r.ca, paid: a.paid + r.paid, com: a.com + r.com }), { ca: 0, paid: 0, com: 0 });
+      body = '<div class="card"><h2>Commerciaux et taux de commission</h2><p class="muted small" style="margin-top:0">La commission est calculée sur le montant <strong>hors taxes réellement encaissé</strong> des documents portant le nom du commercial dans le champ « Nom du vendeur ». Les avoirs la diminuent.</p>' +
+        '<div class="scroll"><table class="tbl" id="sp-table"><thead><tr><th>Nom</th><th class="num" style="width:150px">Commission (%)</th><th style="width:60px"></th></tr></thead><tbody>' +
+        people.map((p, i) => '<tr><td><input data-sp="name" data-i="' + i + '" value="' + esc(p.name) + '" aria-label="Nom"></td><td class="num"><input data-sp="rate" data-i="' + i + '" value="' + esc(p.rate ?? '') + '" inputmode="decimal" aria-label="Taux" style="text-align:right"></td><td><button class="btn sm" data-sp-del="' + i + '" aria-label="Supprimer">✕</button></td></tr>').join('') +
+        '</tbody></table></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="sp-add">+ Ajouter un commercial</button></div></div>' +
+        (people.length ? '<div class="card"><h2>Commissions ' + year + (tot.com ? ' : ' + m(tot.com) : '') + '</h2><div class="scroll"><table class="tbl stack" id="rep-table"><thead><tr><th>Commercial</th><th class="num">Factures</th><th class="num">Ventes HT</th><th class="num">Encaissé HT</th><th class="num">Taux</th><th class="num">Commission</th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td>' + esc(r.p.name) + '</td><td class="num">' + r.n + '</td><td class="num">' + m(r.ca) + '</td><td class="num">' + m(r.paid) + '</td><td class="num">' + NF.pct(+r.p.rate || 0) + '</td><td class="num"><strong>' + m(r.com) + '</strong></td></tr>').join('') +
+          '</tbody><tfoot><tr><td>Total</td><td></td><td class="num">' + m(tot.ca) + '</td><td class="num">' + m(tot.paid) + '</td><td></td><td class="num">' + m(tot.com) + '</td></tr></tfoot></table></div>' +
+          (none ? '<p class="small muted">' + none + ' facture(s) sans vendeur ne sont comptées pour personne.</p>' : '') + '</div>' : '');
+      csv = [['Commercial', 'Factures', 'Ventes HT', 'Encaissé HT', 'Taux %', 'Commission'], rows.map(r => [r.p.name, r.n, NF.csvNum(r.ca), NF.csvNum(r.paid), r.p.rate || 0, NF.csvNum(r.com)])];
+    }
+
     if (tab === 'echeancier') {
       const today = NF.today(), dayDiff = iso => Math.round((Date.parse(iso) - Date.parse(today)) / 864e5);
       const BUCKETS = [['late', 'En retard'], ['w1', "Cette semaine (0 à 7 jours)"], ['w2', 'Dans 8 à 14 jours'], ['d30', 'Dans 15 à 30 jours'], ['d60', 'Dans 31 à 60 jours'], ['later', 'Dans plus de 60 jours'], ['none', "Sans date d'échéance"]];
@@ -147,6 +197,13 @@
       '<div class="stack-gap">' + body + '</div>' +
       '<p class="small muted" style="margin-top:16px">Montants en ' + esc(NF.cur(cur).label) + ' ; les documents dans une autre devise et les documents annulés sont exclus.</p>', 'rapports');
 
+    const saveSp = async list => { const n = NF.clone(NF.state.settings); n.salespeople = list; await NF.data.saveSettings(n); NF.route(); };
+    if (tab === 'commissions') {
+      const cur0 = () => (NF.state.settings.salespeople || []).map(x => ({ ...x }));
+      $('#sp-add').addEventListener('click', () => { const l = cur0(); l.push({ id: NF.uid ? NF.uid() : String(Date.now()), name: 'Nouveau commercial', rate: 5 }); saveSp(l); });
+      NF.root.querySelectorAll('[data-sp]').forEach(el => el.addEventListener('change', () => { const l = cur0(), i = +el.dataset.i; if (el.dataset.sp === 'name') { if (!el.value.trim()) return NF.route(); l[i].name = el.value.trim(); } else l[i].rate = Math.max(0, Math.min(100, parseFloat(String(el.value).replace(',', '.')) || 0)); saveSp(l); }));
+      NF.root.querySelectorAll('[data-sp-del]').forEach(el => el.addEventListener('click', () => { const l = cur0(); l.splice(+el.dataset.spDel, 1); saveSp(l); }));
+    }
     $('#rep-year').addEventListener('change', e => { NF.reportYear = +e.target.value; NF.route(); });
     NF.root.addEventListener('click', e => {
       if (e.target.closest('[data-act=csv]') && csv) NF.download('nosfacture-rapport-' + tab + '-' + year + '.csv', NF.csv(csv[0], csv[1]), 'text/csv;charset=utf-8');

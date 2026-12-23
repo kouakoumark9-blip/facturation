@@ -101,7 +101,7 @@
       NF.select('d-state', 'État', stateOpts, stateOf()) +
       (isInvoice ? NF.input('d-paid', doc.type === 'avoir' ? 'Montant remboursé' : 'Montant payé', NF.round(t0.paid, NF.cur(doc.currency).dec), { attrs: 'inputmode="decimal"' }) : '<div></div>') +
       '</div><div class="grid g2" style="margin-top:14px">' +
-      NF.input('d-salesperson', 'Nom du vendeur', doc.salesperson, { cls: 'span2' }) +
+      NF.input('d-salesperson', 'Nom du vendeur', doc.salesperson, { cls: 'span2', attrs: 'list="sp-list" autocomplete="off"' }) + '<datalist id="sp-list">' + (NF.state.settings.salespeople || []).map(p => '<option value="' + esc(p.name) + '">').join('') + '</datalist>' +
       NF.textarea('d-notes', 'Informations spécifiques', doc.notes, { rows: 3, ph: 'Ex. : Merci pour votre confiance.' }) +
       NF.textarea('d-terms-text', 'Mention spécifique', doc.terms, { rows: 3, ph: g === 'quote' ? "Ex. : Offre valable 30 jours. Acompte de 50 % à la commande." : 'Ex. : Paiement par ' + NF.market().money[0] + ' ou virement. Pénalités de retard…' }) +
       NF.select('d-currency', 'Devise', Object.keys(NF.CURRENCIES).map(k => [k, k + ' — ' + NF.CURRENCIES[k].label]), doc.currency) +
