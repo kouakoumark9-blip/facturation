@@ -30,7 +30,7 @@
     remindAfter: 1,
     remindSubject: 'Relance : {type} n° {numero} — {entreprise}',
     remindBody: 'Bonjour {destinataire},\n\nSauf erreur de notre part, {document} du {date} présente un solde de {reste}{retard_phrase}.\nMerci de bien vouloir procéder au règlement{moyens_paiement}.\nSi le paiement a déjà été effectué, merci de ne pas tenir compte de ce message.\n\nCordialement,\n{entreprise}\n{telephone}',
-    listColumns: { type: true, client: true, date: true, due: true, ttc: true, rest: true, status: true, method: false },
+    listColumns: { type: true, ht: true, ttc: true, client: true, date: true, paydate: true, product: true, due: true, rest: true, status: true, invoiced: true, method: false },
     dismissed: {},
   });
 
