@@ -461,7 +461,7 @@
       '</div><div class="grp">' +
       '<a class="btn ghost" href="#modifier-' + doc.id + '">' + icon('edit') + 'Modifier</a>' +
       '<button class="btn ghost" data-act="delete">' + icon('trash') + 'Supprimer</button>' +
-      NF.dd(esc(st.label) + ' ' + icon('down', 'car'), (g === 'quote' ? [...Object.entries(NF.QUOTE_STATUSES).filter(([k]) => k !== 'invoiced'), ['cancelled', 'Annulé']] : g === 'invoice' ? [['issued', 'Créé'], ['paid', doc.type === 'avoir' ? 'Remboursé' : 'Payé'], ['partial', doc.type === 'avoir' ? 'Remboursé en partie' : 'Payé en partie'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']] : [['issued', 'Créé'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']]).map(([k, l]) => ({ act: 'st-' + k, label: l })), { btnCls: 'btn sm statebtn st-' + st.key, right: true }) +
+      NF.dd(esc(st.label) + ' ' + icon('down', 'car'), (g === 'quote' ? [...Object.entries(NF.QUOTE_STATUSES).filter(([k]) => k !== 'invoiced'), ['cancelled', 'Annulé']] : g === 'invoice' ? [['issued', 'Créé'], ['paid', doc.type === 'avoir' ? 'Remboursé' : 'Payé'], ['partial', doc.type === 'avoir' ? 'Remboursé en partie' : 'Payé en partie'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']] : [['issued', 'Créé'], ['sent', 'Envoyé'], ['cancelled', 'Annulé']]).map(([k, l]) => ({ act: 'st-' + k, label: l, cls: 'mi-' + k })), { btnCls: 'btn sm statebtn st-' + st.key, right: true }) +
       '</div></div>' +
       '<div class="view-grid"><div class="paper-wrap" id="paper-wrap">' + NF.renderPaper(doc) + '</div>' + sideHtml + '</div>', 'revenus');
 

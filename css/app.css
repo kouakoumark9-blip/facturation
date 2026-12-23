@@ -1217,7 +1217,7 @@ input:not([type=checkbox]):not([type=radio]):focus,select:focus,textarea:focus{b
 .docbar .statebtn.st-paid,.tbl .statebtn.st-paid{background:#3f7d20;border-color:#3f7d20;color:#fff}
 .docbar .statebtn.st-partial,.tbl .statebtn.st-partial{background:#0b6b8a;border-color:#0b6b8a;color:#fff}
 .docbar .statebtn.st-overdue,.tbl .statebtn.st-overdue{background:#b3261e;border-color:#b3261e;color:#fff}
-.docbar .statebtn.st-sent,.tbl .statebtn.st-sent{background:#e6f1f4;border-color:#9fc4d1;color:#0b5670}
+.docbar .statebtn.st-sent,.tbl .statebtn.st-sent{background:#f1e8f8;border-color:#c9a9e3;color:#7b3fb0}
 .docbar .statebtn.st-cancelled,.tbl .statebtn.st-cancelled{background:#eceff1;color:#5b6a71}
 @media(max-width:700px){.docbar .dd:has(.statebtn){grid-column:1/-1}.docbar .dd:has(.statebtn) .statebtn{width:100%;justify-content:center;margin-left:0}}
 @media(min-width:861px){.ct-tbl td.prodcell{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ct-tbl .statebtn{white-space:nowrap}}
@@ -1347,3 +1347,18 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 #doc-list td{font-size:14px}
 #doc-list th{font-size:11px;letter-spacing:.05em}
 @media(min-width:861px){.ct-tbl td.prodcell{max-width:110px}}
+
+/* Menu d'état : chaque statut a sa couleur (pastille + texte + survol teinté) */
+.dd-menu button[class*="mi-"]{position:relative;padding-left:38px;font-weight:600}
+.dd-menu button[class*="mi-"]::before{content:"";position:absolute;left:14px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--mc);box-shadow:0 0 0 3px color-mix(in srgb,var(--mc) 22%,transparent)}
+.dd-menu button[class*="mi-"]{color:var(--mc)}
+.dd-menu button[class*="mi-"]:hover{background-color:color-mix(in srgb,var(--mc) 12%,#fff);background-image:none}
+.dd-menu button[class*="mi-"]{--mc:#566870}
+.dd-menu button.mi-issued{--mc:#6b7c85}
+.dd-menu button.mi-paid{--mc:#2e7d32}
+.dd-menu button.mi-partial{--mc:#0b6b8a}
+.dd-menu button.mi-sent{--mc:#7b3fb0}
+.dd-menu button.mi-cancelled{--mc:#b3261e}
+.dd-menu button.mi-pending{--mc:#c77700}
+.dd-menu button.mi-accepted{--mc:#2e7d32}
+.dd-menu button.mi-rejected{--mc:#b3261e}
