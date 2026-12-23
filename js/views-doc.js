@@ -109,7 +109,7 @@
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
-      '<div class="grid g2" style="margin-bottom:6px">' + '<div class="field"><label for="d-gd">Remise globale sur le document</label><div class="discwrap"><input id="d-gd" name="d-gd" value="' + esc(doc.globalDiscount || '') + '" inputmode="decimal" placeholder="0"><select id="d-gdt" name="d-gdt" aria-label="Type de remise"><option value="pct"' + (doc.gdType === 'amt' ? '' : ' selected') + '>%</option><option value="amt"' + (doc.gdType === 'amt' ? ' selected' : '') + '>' + esc(NF.cur(doc.currency).sym || NF.cur(doc.currency).label || 'Prix') + '</option></select></div></div>' +
+      '<div class="grid g2" style="margin-bottom:6px">' + '<div class="field"><label for="d-gd">Remise globale sur le document</label><div class="discwrap"><input id="d-gd" name="d-gd" value="' + esc(doc.globalDiscount || '') + '" inputmode="decimal" placeholder="0"><select id="d-gdt" name="d-gdt" aria-label="Type de remise"><option value="pct"' + (!doc.gdType || doc.gdType === 'pct' ? ' selected' : '') + '>%</option><option value="amt"' + (doc.gdType === 'amt' ? ' selected' : '') + '>Montant</option><option value="price"' + (doc.gdType === 'price' ? ' selected' : '') + '>Prix final</option></select></div></div>' +
         NF.textarea('d-internal', 'Note interne (jamais imprimée ni envoyée)', doc.internalNote || '', { rows: 2 }) + '</div>' +
       (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
         return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
@@ -151,7 +151,7 @@
         '<td class="w-qty num" data-l="Qté"><input data-f="qty" type="text" inputmode="decimal" value="' + esc(l.qty) + '" aria-label="Quantité"></td>' +
         '<td class="w-unit" data-l="Unité">' + unitCell(l) + '</td>' +
         '<td class="w-price num" data-l="PU"><input data-f="price" type="text" inputmode="decimal" value="' + esc(l.price) + '" aria-label="Prix unitaire"></td>' +
-        (showDisc() ? '<td class="w-disc num" data-l="Remise"><div class="discwrap"><input data-f="discount" type="text" inputmode="decimal" value="' + esc(l.discount || 0) + '" aria-label="Remise"><select data-f="discType" aria-label="Type de remise"><option value="pct"' + (l.discType === 'amt' ? '' : ' selected') + '>%</option><option value="amt"' + (l.discType === 'amt' ? ' selected' : '') + '>' + esc(NF.cur(doc.currency).sym || NF.cur(doc.currency).label || 'Prix') + '</option></select></div></td>' : '') +
+        (showDisc() ? '<td class="w-disc num" data-l="Remise"><div class="discwrap"><input data-f="discount" type="text" inputmode="decimal" value="' + esc(l.discount || 0) + '" aria-label="Remise"><select data-f="discType" aria-label="Type de remise"><option value="pct"' + (!l.discType || l.discType === 'pct' ? ' selected' : '') + '>%</option><option value="amt"' + (l.discType === 'amt' ? ' selected' : '') + '>Montant</option><option value="price"' + (l.discType === 'price' ? ' selected' : '') + '>Prix final</option></select></div></td>' : '') +
         (vatOn() ? '<td class="w-pct num" data-l="TVA %">' + vatCell(l) + '</td>' : '') +
         '<td class="tot" data-ht data-l="Total"></td>' + ctl(l, i) + '</tr>' +
         '<tr data-line="' + l.id + '" class="dline"><td></td><td colspan="' + (ncols() - 2) + '"><textarea data-f="desc" rows="2" placeholder="Description" aria-label="Description ligne ' + (i + 1) + '">' + esc(l.desc) + '</textarea></td><td></td></tr>';
@@ -181,7 +181,7 @@
       const t = NF.calc(doc);
       const rates = Object.keys(t.byRate).sort((a, b) => a - b);
       $('#totals').innerHTML = '' +
-        (t.discount > 0 ? '<tr><td>Sous-total</td><td>' + M(t.gross) + '</td></tr><tr><td>Remise' + (t.gdType === 'amt' ? '' : ' ' + NF.pct(t.gd)) + '</td><td>−' + M(t.discount) + '</td></tr>' : '') +
+        (t.discount > 0 ? '<tr><td>Sous-total</td><td>' + M(t.gross) + '</td></tr><tr><td>Remise' + (t.gdType === 'pct' ? ' ' + NF.pct(t.gd) : '') + '</td><td>−' + M(t.discount) + '</td></tr>' : '') +
         (on ? '<tr><td>Total HT</td><td>' + M(t.ht) + '</td></tr>' : '') +
         (on ? (rates.length ? rates.map(r => '<tr><td>TVA ' + NF.pct(r) + '</td><td>' + M(t.byRate[r].tva) + '</td></tr>').join('') : '<tr><td>Total TVA</td><td>' + M(0) + '</td></tr>') : '') +
         '<tr class="grand"><td>' + (on ? 'Total TTC' : 'Total') + '</td><td>' + M(t.ttc) + '</td></tr>';
@@ -265,7 +265,7 @@
     /* ----- Saisie ----- */
     form.addEventListener('input', e => {
       const el = e.target;
-      if (el.id === 'd-gd' || el.id === 'd-gdt') { doc.gdType = ($('#d-gdt')?.value === 'amt') ? 'amt' : 'pct'; const gv = Math.max(0, NF.toNum($('#d-gd').value)); doc.globalDiscount = doc.gdType === 'amt' ? gv : Math.min(100, gv); refresh(); return; }
+      if (el.id === 'd-gd' || el.id === 'd-gdt') { const gt = $('#d-gdt')?.value; doc.gdType = gt === 'amt' || gt === 'price' ? gt : 'pct'; const gv = Math.max(0, NF.toNum($('#d-gd').value)); doc.globalDiscount = doc.gdType === 'pct' ? Math.min(100, gv) : gv; refresh(); return; }
       const tr = el.closest('tr[data-line]');
       if (tr && el.dataset.f === 'unit' && el.tagName === 'SELECT' && el.value === '__custom') {
         const l = doc.items.find(x => x.id === tr.dataset.line);
@@ -335,7 +335,7 @@
       if ('d-due' in v) doc.dueDate = v['d-due'];
       if ('d-terms' in v) doc.paymentTerm = v['d-terms'];
       doc.currency = v['d-currency']; doc.paymentMethod = v['d-method']; doc.vatEnabled = !!$('#d-vat')?.checked; doc.reverseCharge = !!v['d-rc']; if (doc.type === 'livraison') doc.hidePrices = !!v['d-hidePrices']; doc.test = v['d-test']; doc.hideSignature = v['d-hideSig'];
-      doc.lang = v['d-lang'] || 'fr'; doc.gdType = v['d-gdt'] === 'amt' ? 'amt' : 'pct'; doc.globalDiscount = doc.gdType === 'amt' ? Math.max(0, NF.toNum(v['d-gd'])) : Math.min(100, Math.max(0, NF.toNum(v['d-gd']))); doc.internalNote = String(v['d-internal'] || '').trim(); if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
+      doc.lang = v['d-lang'] || 'fr'; doc.gdType = v['d-gdt'] === 'amt' || v['d-gdt'] === 'price' ? v['d-gdt'] : 'pct'; doc.globalDiscount = doc.gdType === 'pct' ? Math.min(100, Math.max(0, NF.toNum(v['d-gd']))) : Math.max(0, NF.toNum(v['d-gd'])); doc.internalNote = String(v['d-internal'] || '').trim(); if ('d-dept' in v) doc.departmentId = v['d-dept'] || ''; if ('d-wh' in v) doc.warehouseId = v['d-wh'] || '';
       doc.template = v['d-template']; doc.subject = v['d-subject'].trim(); doc.salesperson = v['d-salesperson'].trim();
       doc.notes = v['d-notes']; doc.terms = v['d-terms-text'];
       const st = v['d-state'];
