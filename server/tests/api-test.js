@@ -138,7 +138,8 @@ async function run() {
   // --- Fichiers statiques
   for (const [p, want] of [['/', 200], ['/index.html', 200], ['/js/app.js', 200], ['/css/app.css', 200], ['/vendor/html2pdf.bundle.min.js', 200], ['/server/server.js', 404], ['/server/data/nosfacture.db', 404], ['/%2e%2e/etc/passwd', 404], ['/js/../server/server.js', 404], ['/js', 404], ['/nope.txt', 404]]) {
     const x = await fetch(BASE + p, { redirect: 'manual' });
-    ok(x.status === want, 'GET ' + p + ' → ' + x.status + ' (attendu ' + want + ')');
+    // Cloudflare redirige /index.html vers / (URL propre) : c'est normal
+    ok(x.status === want || (process.env.TEST_BASE && p === '/index.html' && x.status === 307 && x.headers.get('location') === '/'), 'GET ' + p + ' → ' + x.status + ' (attendu ' + want + ')');
   }
   const home = await fetch(BASE + '/');
   ok(/Content-Security-Policy/i.test([...home.headers.keys()].join()) && home.headers.get('x-content-type-options') === 'nosniff', 'en-têtes de sécurité sur la page');
@@ -252,6 +253,12 @@ async function run() {
 // ---- lancement du serveur de test
 const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 async function main() {
+  // TEST_BASE=http://127.0.0.1:8788 : teste un serveur déjà lancé (par ex. le Worker Cloudflare en local) au lieu du serveur Node
+  if (process.env.TEST_BASE) {
+    BASE = process.env.TEST_BASE;
+    for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + '/api/health')).ok) break; } catch (e) { } await new Promise(r => setTimeout(r, 200)); }
+    await run(); process.exit(fails ? 1 : 0);
+  }
   const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nosfacture-test-'));
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ALLOW_SIGNUP: '1', MAX_ACCOUNTS: '0', TRUST_PROXY: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   BASE = 'http://127.0.0.1:' + port;

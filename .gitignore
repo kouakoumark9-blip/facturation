@@ -4,3 +4,8 @@ server/data/
 *.db-shm
 node_modules/
 .env
+worker/dist/
+worker/.wrangler/
+.wrangler/
+
+.dev.vars

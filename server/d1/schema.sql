@@ -24,3 +24,6 @@ CREATE TABLE IF NOT EXISTS records (
 CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account_id);
 CREATE INDEX IF NOT EXISTS idx_members_account ON members(account_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_parent ON accounts(parent_id);
+-- Limitation des tentatives (connexion, inscription…) : utilisée par le Worker
+CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_hits_key ON hits(key, ts);

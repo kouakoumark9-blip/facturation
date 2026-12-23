@@ -1,0 +1,14 @@
+{
+  "name": "facturation-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Générateur de facture sur Cloudflare Workers + D1",
+  "scripts": {
+    "build": "node build-assets.js",
+    "dev": "node build-assets.js && wrangler dev",
+    "deploy": "node build-assets.js && wrangler deploy",
+    "db:schema": "wrangler d1 execute facturation --remote --file=../server/d1/schema.sql",
+    "test": "node test-local.js"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
