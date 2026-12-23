@@ -81,7 +81,9 @@
       '<div class="lines-foot"><button type="button" class="btn sm green" id="add-line">' + icon('plus') + 'Produit</button>' +
       '<button type="button" class="btn sm" id="add-text">' + icon('plus') + 'Ligne de texte</button>' +
       '<button type="button" class="btn sm" id="add-break">' + icon('plus') + 'Saut de page</button>' +
-      '<button type="button" class="btn sm" id="add-sub">' + icon('plus') + 'Sous-total</button></div>' +
+      '<button type="button" class="btn sm" id="add-sub">' + icon('plus') + 'Sous-total</button>' +
+      '<button type="button" class="btn sm" id="add-disc">' + icon('plus') + 'Remise</button></div>' +
+      '<div class="gd-panel" id="gd-panel"' + (NF.toNum(doc.globalDiscount) > 0 ? '' : ' hidden') + '>' + '<div class="field"><label for="d-gd">Remise sur tout le document</label><div class="discwrap"><input id="d-gd" name="d-gd" value="' + esc(doc.globalDiscount || '') + '" inputmode="decimal" placeholder="0"><select id="d-gdt" name="d-gdt" aria-label="Type de remise"><option value="pct"' + (!doc.gdType || doc.gdType === 'pct' ? ' selected' : '') + '>%</option><option value="amt"' + (doc.gdType === 'amt' ? ' selected' : '') + '>Montant</option><option value="price"' + (doc.gdType === 'price' ? ' selected' : '') + '>Prix final</option></select></div></div>' + '<button type="button" class="btn sm" id="gd-clear">Retirer la remise</button></div>' +
       '<table class="totals" id="totals" style="margin-left:auto;margin-top:12px"></table><p class="words" id="words"></p></section>';
 
     const stateOpts = isInvoice ? [['issued', 'Créé'], ['sent', 'Envoyé'], ['partial', 'Payé en partie'], ['paid', 'Payé'], ['cancelled', 'Annulé']] :
@@ -109,7 +111,7 @@
       '<label class="check"><input type="checkbox" id="d-vat"' + (doc.vatEnabled ? ' checked' : '') + '> Appliquer la TVA (' + NF.num(NF.market().vat, Number.isInteger(NF.market().vat) ? 0 : 2) + ' % : taux normal du pays)</label>' +
       '<label class="check"><input type="checkbox" id="d-rc"' + (doc.reverseCharge ? ' checked' : '') + '> Autoliquidation (la taxe est due par le client : ajoute la mention sur le document)</label>' +
       '<label class="check"><input type="checkbox" id="d-hideSig"' + (doc.hideSignature ? ' checked' : '') + '> Ne pas afficher la zone de signature</label>' +
-      '<div class="grid g2" style="margin-bottom:6px">' + '<div class="field"><label for="d-gd">Remise globale sur le document</label><div class="discwrap"><input id="d-gd" name="d-gd" value="' + esc(doc.globalDiscount || '') + '" inputmode="decimal" placeholder="0"><select id="d-gdt" name="d-gdt" aria-label="Type de remise"><option value="pct"' + (!doc.gdType || doc.gdType === 'pct' ? ' selected' : '') + '>%</option><option value="amt"' + (doc.gdType === 'amt' ? ' selected' : '') + '>Montant</option><option value="price"' + (doc.gdType === 'price' ? ' selected' : '') + '>Prix final</option></select></div></div>' +
+      '<div class="grid g2" style="margin-bottom:6px">' + '<div></div>' +
         NF.textarea('d-internal', 'Note interne (jamais imprimée ni envoyée)', doc.internalNote || '', { rows: 2 }) + '</div>' +
       (() => { const S = NF.state.settings, deps = S.departments || [], whs = S.warehouses || [];
         return '<div class="grid g3" style="margin-bottom:6px">' + NF.select('d-lang', 'Langue du document', NF.DOC_LANGS, doc.lang || 'fr') +
@@ -200,6 +202,8 @@
       if (doc.vatEnabled) doc.items.forEach(l => { if (!l.kind && !l.vatOff && !NF.toNum(l.vat)) l.vat = NF.state.settings.vatDefault || NF.market().vat; });
       drawLines();
     });
+    $('#add-disc').addEventListener('click', () => { $('#gd-panel').hidden = false; $('#d-gd').focus(); });
+    $('#gd-clear').addEventListener('click', () => { $('#d-gd').value = ''; $('#d-gdt').value = 'pct'; doc.globalDiscount = 0; doc.gdType = 'pct'; $('#gd-panel').hidden = true; refresh(); });
     $('#toggle-disc').addEventListener('click', () => { doc.showDiscount = !showDisc(); drawLines(); });
     $('#lines').addEventListener('click', e => {
       const tr = e.target.closest('tr[data-line]'); if (!tr) return;

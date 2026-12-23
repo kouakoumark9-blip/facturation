@@ -1393,3 +1393,7 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 tr:hover .tbadge{transform:translateY(-2px);box-shadow:inset 0 1px 0 #fff,0 3px 0 color-mix(in srgb,var(--tc) 55%,#000 10%),0 6px 9px color-mix(in srgb,var(--tc) 28%,transparent)}
 .typenote .tbadge{margin-bottom:0}
 @media print{.tbadge{box-shadow:none;background-image:none;transform:none}}
+.gd-panel{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--pri) 7%,var(--panel));border:1px solid color-mix(in srgb,var(--pri) 25%,var(--line))}
+.gd-panel[hidden]{display:none}
+.gd-panel .field{margin:0;min-width:260px}
+.gd-panel .btn{margin-bottom:2px}
