@@ -44,8 +44,9 @@
 
   /* ---------- Calculs ---------- */
   NF.lineCalc = (l, vatOn = true) => {
-    const qty = NF.toNum(l.qty), price = NF.toNum(l.price), disc = Math.min(100, Math.max(0, NF.toNum(l.discount)));
-    const ht = qty * price * (1 - disc / 100);
+    const qty = NF.toNum(l.qty), price = NF.toNum(l.price), brut = qty * price;
+    // Remise de ligne : en % (par défaut) ou en montant (l.discType === 'amt'), jamais au-delà du montant de la ligne
+    const ht = l.discType === 'amt' ? Math.max(0, brut - Math.min(Math.abs(brut), Math.max(0, NF.toNum(l.discount)))) : brut * (1 - Math.min(100, Math.max(0, NF.toNum(l.discount))) / 100);
     const vat = vatOn && !l.vatOff ? NF.toNum(l.vat === '' || l.vat == null ? NF.market().vat : l.vat) : 0;
     return { ht, vat, tva: ht * vat / 100, ttc: ht * (1 + vat / 100) };
   };
@@ -61,13 +62,14 @@
       if (vatOn && c.vat) { byRate[c.vat] = byRate[c.vat] || { base: 0, tva: 0 }; byRate[c.vat].base += c.ht; byRate[c.vat].tva += c.tva; }
     });
     // Remise globale (en %) appliquée à tout le document : le HT et la TVA de chaque taux sont réduits dans la même proportion
-    const gd = Math.min(100, Math.max(0, NF.toNum(doc.globalDiscount))), gross = NF.round(ht, dec);
+    const gross = NF.round(ht, dec), gdv = Math.max(0, NF.toNum(doc.globalDiscount));
+    const gd = doc.gdType === 'amt' ? (gross > 0 ? Math.min(100, gdv / gross * 100) : 0) : Math.min(100, gdv);
     if (gd > 0) { const f = 1 - gd / 100; ht *= f; tva *= f; Object.values(byRate).forEach(r => { r.base *= f; r.tva *= f; }); }
     ht = NF.round(ht, dec); tva = NF.round(tva, dec);
     const discount = gd > 0 ? NF.round(gross - ht, dec) : 0;
     const ttc = NF.round(ht + tva, dec);
     const paid = NF.round((doc.payments || []).reduce((s, p) => s + NF.toNum(p.amount), 0), dec);
-    return { ht, tva, ttc, byRate, paid, gross, discount, gd, rest: NF.round(Math.max(0, ttc - paid), dec) };
+    return { ht, tva, ttc, byRate, paid, gross, discount, gd, gdType: doc.gdType === 'amt' ? 'amt' : 'pct', rest: NF.round(Math.max(0, ttc - paid), dec) };
   };
 
   // État affiché : { key, label, cls }
@@ -208,7 +210,7 @@
       paymentMethod: src.paymentMethod, sourceId: src.id,
       seller: NF.clone(src.seller || base.seller), subject: src.subject || '', salesperson: src.salesperson || '', template: src.template || '', showDiscount: !!src.showDiscount,
       hideSignature: !!src.hideSignature, reverseCharge: !!src.reverseCharge, place: src.place || base.place,
-      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang, globalDiscount: src.globalDiscount || 0, internalNote: src.internalNote || '',
+      departmentId: src.departmentId || '', warehouseId: src.warehouseId || '', lang: src.lang || base.lang, globalDiscount: src.globalDiscount || 0, gdType: src.gdType || 'pct', internalNote: src.internalNote || '',
     };
     return d;
   };
@@ -370,7 +372,7 @@
       segs[segs.length - 1].push('<tr><td><strong>' + esc(l.name) + '</strong>' + (l.ref ? ' <span class="rf">' + L('Réf.') + ' ' + esc(l.ref) + '</span>' : '') + (l.desc ? '<div class="d">' + esc(l.desc) + '</div>' : '') + '</td>' +
         '<td class="r">' + NF.num(l.qty, Number.isInteger(NF.toNum(l.qty)) ? 0 : 2) + (l.unit ? ' ' + esc(l.unit) : '') + '</td>' +
         (showPrices ? '<td class="r">' + m(l.price) + '</td>' +
-          (hasDiscount ? '<td class="r">' + (NF.toNum(l.discount) ? NF.pct(l.discount) : '—') + '</td>' : '') +
+          (hasDiscount ? '<td class="r">' + (NF.toNum(l.discount) ? (l.discType === 'amt' ? m(l.discount) : NF.pct(l.discount)) : '—') + '</td>' : '') +
           (vatOn ? '<td class="r">' + (l.vatOff ? '—' : NF.pct(lc.vat)) + '</td>' : '') +
           '<td class="r">' + m(lc.ht) + '</td>' : '') + '</tr>');
     });
@@ -380,7 +382,7 @@
     const curNote = T.group === 'quote' && showPrices ? '<p class="p-curnote">' + L('Montants exprimés en ') + esc(NF.CURRENCIES[c]?.label || c) + '</p>' : '';
     const rates = Object.keys(t.byRate).sort((a, b) => a - b);
     const tot = showPrices ? '<table class="p-tot">' +
-      (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + ' ' + NF.pct(t.gd) + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
+      (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + (t.gdType === 'amt' ? '' : ' ' + NF.pct(t.gd)) + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
       (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
       (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
