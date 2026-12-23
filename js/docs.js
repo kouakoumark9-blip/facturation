@@ -16,6 +16,20 @@
     intervention: { label: "Bon d'intervention", title: "Bon d'intervention", group: 'other', route: 'nouveau-bon-intervention', newLabel: "Nouveau bon d'intervention", art: "le bon d'intervention", words: '' },
     recu: { label: 'Reçu', title: 'Reçu de paiement', group: 'other', route: 'nouveau-recu', newLabel: 'Nouveau reçu', art: 'le reçu', words: 'Arrêté le présent reçu' },
   };
+  // Identité visuelle et règles propres à chaque type de document
+  NF.TYPE_NOTES = {
+    facture: 'Facture : document comptable. Les paiements sont suivis et le reste à payer est calculé.',
+    devis: "Devis : offre valable jusqu'à une date, à faire accepter par le client. Aucun paiement à enregistrer.",
+    proforma: 'Facture proforma : document préalable, non comptabilisé. Elle ne vaut pas facture.',
+    commande: "Bon de commande : engagement d'achat. Aucun paiement à enregistrer.",
+    acompte: "Facture d'acompte : somme versée d'avance, à déduire de la facture de solde.",
+    solde: 'Facture de solde : reste à payer une fois les acomptes déduits.',
+    avoir: 'Avoir : annule ou réduit une facture. Les montants sont déduits et le remboursement est suivi.',
+    livraison: 'Bon de livraison : atteste la remise des marchandises. Les prix peuvent être masqués.',
+    intervention: "Bon d'intervention : atteste le travail réalisé chez le client.",
+    recu: 'Reçu : atteste un paiement reçu, sans reste à payer.',
+  };
+  NF.typeBadge = t => '<span class="tbadge t-' + t + '">' + esc(NF.TYPES[t].label) + '</span>';
   NF.typeByRoute = r => Object.keys(NF.TYPES).find(k => NF.TYPES[k].route === r);
   // Types de documents activés dans « Votre compte » (la facture l'est toujours)
   NF.typeOn = t => t === 'facture' || NF.state?.settings?.modules?.[t] !== false;
@@ -290,6 +304,7 @@
     'Réf.': 'Ref.', 'Désignation': 'Description', 'Quantité': 'Quantity', 'Unité': 'Unit', 'Qté': 'Qty', 'P.U.': 'Unit price', 'Remise': 'Discount', 'TVA': 'VAT', 'Total': 'Total',
     'Sous-total': 'Subtotal', 'Aucune ligne': 'No items', 'Acompte(s) lié(s)': 'Linked down payment(s)', 'Acompte ': 'Down payment ', 'Total HT': 'Total excl. VAT', 'Total TTC': 'Total incl. VAT', 'Total à déduire': 'Total to deduct',
     'Montant payé': 'Amount paid', 'Remboursé': 'Refunded', 'Déjà payé': 'Already paid', 'Reste à payer': 'Balance due',
+    'Document non contractuel — ne vaut pas facture': 'Non-contractual document — not an invoice', 'Avoir sur la facture n° ': 'Credit note for invoice no. ', 'Avoir — montant à déduire': 'Credit note — amount to deduct', 'Acompte — à déduire de la facture de solde': 'Down payment — to be deducted from the final invoice', 'Solde après acomptes': 'Balance after down payments', 'Reçu pour acquit': 'Received with thanks',
     'Règlement': 'Payment', 'Informations': 'Information', 'Conditions de livraison': 'Delivery conditions', 'Réserves et mentions légales': 'Reservations and legal notices', 'Conditions': 'Terms', 'Mentions': 'Notes',
     'Mode de règlement : ': 'Payment method: ', 'À régler avant le ': 'Payable before ', 'Banque : ': 'Bank: ', 'Mobile Money : ': 'Mobile Money: ',
     'Objet :': 'Subject:', 'Réf. : ': 'Ref.: ', 'Date : ': 'Date: ', 'Signature :': 'Signature:', 'Document test': 'Test document', 'au capital de ': 'share capital ',
@@ -315,6 +330,7 @@
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
     const vatOn = !!doc.vatEnabled;
+    const KIND = { proforma: 'Document non contractuel — ne vaut pas facture', avoir: 'Avoir — montant à déduire', acompte: 'Acompte — à déduire de la facture de solde', solde: 'Solde après acomptes', recu: 'Reçu pour acquit' };
     const showPrices = !(doc.type === 'livraison' && doc.hidePrices);
     const st = NF.docStatus(doc);
     const src = doc.sourceId ? NF.data.get('documents', doc.sourceId) : null;
@@ -389,7 +405,8 @@
 
     return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
-      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table></div></div>' +
+      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
+      (KIND[doc.type] ? '<div class="p-kind t-' + doc.type + '">' + esc(L(doc.type === 'avoir' && src ? 'Avoir sur la facture n° ' : KIND[doc.type]) + (doc.type === 'avoir' && src ? src.number : '')) + '</div>' : '') + '</div></div>' +
       '<div class="p-parties"><div class="p-box"><h4>' + L(PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
       '<div class="p-box client"><h4>' + L(PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
       (doc.subject ? '<p class="p-subject"><strong>' + L('Objet :') + '</strong> ' + esc(doc.subject) + '</p>' : '') +

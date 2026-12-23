@@ -1369,3 +1369,15 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--pri);box-sh
 .hx3 .tl:active,.tgrid .tl:active{transform:translateY(3px);filter:none;box-shadow:inset 0 3px 7px rgba(0,0,0,.4),0 1px 0 rgba(0,0,0,.34)}
 @media print{.hx3 .tl,.tgrid .tl{box-shadow:none!important;background-image:none!important}}
 @media(prefers-reduced-motion:reduce){.hx3 .tl,.tgrid .tl{transition:none}}
+
+/* ===== Identité visuelle de chaque type de document ===== */
+.t-facture{--tc:#0b6b8a}.t-devis{--tc:#c77700}.t-proforma{--tc:#7b3fb0}.t-commande{--tc:#4f5fb5}.t-acompte{--tc:#00897b}
+.t-solde{--tc:#2e7d32}.t-avoir{--tc:#b3261e}.t-livraison{--tc:#8a5a44}.t-intervention{--tc:#455a64}.t-recu{--tc:#1c9a63}
+.tbadge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;letter-spacing:.01em;white-space:nowrap;color:var(--tc);background:color-mix(in srgb,var(--tc) 12%,#fff);border:1px solid color-mix(in srgb,var(--tc) 45%,#fff)}
+.tdot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:10px;vertical-align:-1px;background:var(--tc);box-shadow:0 0 0 4px color-mix(in srgb,var(--tc) 22%,transparent)}
+.typenote{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding:10px 14px;border-radius:10px;font-size:14.5px;background:color-mix(in srgb,var(--tc) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--tc) 28%,var(--line));border-left:5px solid var(--tc)}
+.tbl tbody tr[class*="tr-"] td:first-child{box-shadow:inset 4px 0 0 var(--tc)}
+.tr-facture{--tc:#0b6b8a}.tr-devis{--tc:#c77700}.tr-proforma{--tc:#7b3fb0}.tr-commande{--tc:#4f5fb5}.tr-acompte{--tc:#00897b}
+.tr-solde{--tc:#2e7d32}.tr-avoir{--tc:#b3261e}.tr-livraison{--tc:#8a5a44}.tr-intervention{--tc:#455a64}.tr-recu{--tc:#1c9a63}
+.paper .p-kind{display:inline-block;margin-top:8px;padding:3px 10px;border:1.5px solid var(--tc);color:var(--tc);border-radius:4px;font:700 10.5px/1.3 var(--font);letter-spacing:.04em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.paper .p-title{text-align:right}

@@ -295,8 +295,8 @@
       '<th class="act"></th></tr></thead><tbody>' +
       shown.map(d => {
         const t = docTotals(d), st = NF.docStatus(d), sign = d.type === 'avoir' ? '−' : '';
-        return '<tr class="click" data-id="' + d.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(d.number) + '"></td><td><a class="ref" href="#document-' + d.id + '">' + esc(d.number) + '</a>' + (d.demo ? ' <span class="badge demo">Démo</span>' : '') + (d.test ? ' <span class="badge">Test</span>' : '') + '</td>' +
-          (mixed ? '<td>' + esc(NF.TYPES[d.type].label) + '</td>' : '') +
+        return '<tr class="click tr-' + d.type + '" data-id="' + d.id + '"><td class="chk"><input type="checkbox" aria-label="Sélectionner ' + esc(d.number) + '"></td><td><a class="ref" href="#document-' + d.id + '">' + esc(d.number) + '</a>' + (d.demo ? ' <span class="badge demo">Démo</span>' : '') + (d.test ? ' <span class="badge">Test</span>' : '') + '</td>' +
+          (mixed ? '<td>' + NF.typeBadge(d.type) + '</td>' : '') +
           (on('ht') ? '<td class="num">' + sign + NF.money(t.ht, d.currency) + '</td>' : '') + (on('ttc') ? '<td class="num">' + sign + NF.money(t.ttc, d.currency) + '</td>' : '') +
           (on('client') ? '<td>' + esc(d.client?.name || '—') + '</td>' : '') + (on('date') ? '<td class="nowrap">' + NF.fdate(d.issueDate) + '</td>' : '') +
           (on('paydate') ? '<td class="nowrap">' + (NF.TYPES[d.type].group === 'invoice' && (d.payments || []).length ? NF.fdate([...d.payments].map(p => p.date).sort().pop()) : '') + '</td>' : '') +

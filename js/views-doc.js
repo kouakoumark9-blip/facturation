@@ -121,7 +121,8 @@
     const title = (isNew ? T.newLabel : 'Modifier ' + T.label.toLowerCase() + ' ' + doc.number);
     const back = isNew ? '#revenus' : '#document-' + doc.id;
     NF.render('<a class="crumb" href="' + back + '">' + icon('back') + (isNew ? 'Revenus' : 'Retour au document') + '</a>' +
-      '<div class="page-head"><h1>' + esc(title) + '</h1></div>' +
+      '<div class="page-head"><h1><span class="tdot t-' + doc.type + '"></span>' + esc(title) + '</h1></div>' +
+      '<p class="typenote t-' + doc.type + '">' + NF.typeBadge(doc.type) + ' ' + esc(NF.TYPE_NOTES[doc.type]) + '</p>' +
       '<form id="doc-form" novalidate>' + top + '<div class="parties">' + seller + buyer + '</div>' + subject + linesCard + bottom +
       '<p class="err" id="doc-err" role="alert" style="margin-top:14px"></p>' +
       '<div class="sticky-save"><button type="submit" class="btn pri" name="stay" value="1">' + icon('check') + 'Sauvegarder</button><button type="submit" class="btn">Sauvegarder et afficher</button><span class="muted">ou</span><a href="' + back + '">Retour</a></div></form>', 'revenus');
@@ -452,7 +453,7 @@
       '</dl></div></aside>';
 
     NF.render('<a class="crumb" href="#' + (g === 'quote' && doc.type === 'devis' ? 'devis' : doc.type === 'facture' ? 'factures' : 'revenus') + '">' + icon('back') + 'Revenus</a>' +
-      '<div class="page-head"><h1>' + esc(T.label) + ' ' + esc(doc.number) + ' ' + NF.badge(st) + (doc.demo ? ' <span class="badge demo">Démo</span>' : '') + '</h1></div>' +
+      '<div class="page-head"><h1><span class="tdot t-' + doc.type + '"></span>' + esc(T.label) + ' ' + esc(doc.number) + ' ' + NF.badge(st) + (doc.demo ? ' <span class="badge demo">Démo</span>' : '') + '</h1></div>' +
       '<div class="docbar"><div class="grp">' +
       '<button class="btn ghost" data-act="send">' + icon('send') + 'Envoyer</button>' +
       NF.dd(icon('print') + 'Imprimer ' + icon('down', 'car'), [...(!NF.IN_ARTIFACT ? [{ act: 'print', label: 'Imprimer', icon: 'print' }] : []), { act: 'pdf', label: 'Imprimer en PDF', icon: 'file' }, '-', { act: 'ticket80', label: 'Ticket thermique 80 mm', icon: 'receipt' }, { act: 'ticket58', label: 'Ticket thermique 58 mm', icon: 'receipt' }, { act: 'ticketpdf80', label: 'Ticket thermique en PDF (80 mm)', icon: 'file' }, { act: 'ticketpdf58', label: 'Ticket thermique en PDF (58 mm)', icon: 'file' }], { btnCls: 'btn ghost' }) +
