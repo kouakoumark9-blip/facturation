@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..'), OUT = path.join(__dirname, 'dist');
-const TOP = ['index.html', 'sw.js', 'manifest.webmanifest', 'css', 'js', 'vendor', 'img'];
+const TOP = ['index.html', 'sw.js', 'manifest.webmanifest', 'Generateur-de-facture.apk', 'css', 'js', 'vendor', 'img'];
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 let n = 0;
