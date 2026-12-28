@@ -1415,3 +1415,9 @@ tr:hover .tbadge{transform:translateY(-2px);box-shadow:inset 0 1px 0 #fff,0 3px 
 @media (max-width:600px){#inst-bar{right:10px;left:10px;bottom:10px;width:auto}}
 @media (prefers-reduced-motion:reduce){#inst-bar{animation:none}}
 @media print{#inst-bar{display:none}}
+
+.langsw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted,#5c6b72)}
+.langsw select{width:auto;padding:4px 26px 4px 8px;font-size:13px;min-height:0;height:30px}
+.langsw.in-footer{margin-left:12px}
+.auth>.langsw{justify-content:center;margin:16px auto 0}
+@media print{.langsw{display:none}}

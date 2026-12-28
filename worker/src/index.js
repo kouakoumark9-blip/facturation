@@ -4,8 +4,9 @@
 
 const SESSION_DAYS = 30;
 const COLLECTIONS = ['documents', 'contacts', 'products', 'expenses'];
-const ROLES = ['admin', 'editor', 'viewer'];
+const ROLES = ['admin', 'accountant', 'editor', 'viewer'];
 const WRITERS = ['owner', 'admin', 'editor'], ADMINS = ['owner', 'admin'];
+const writersFor = col => col === 'expenses' ? [...WRITERS, 'accountant'] : WRITERS;   // le comptable gère les dépenses
 const MAX_COMPANIES = 10, MAX_MEMBERS = 20;
 const PART = 400000;            // un enregistrement plus long est coupé en morceaux (limite de 2 Mo par ligne de D1)
 const BATCH = 100;              // enregistrements par lot D1
@@ -213,24 +214,24 @@ route('PUT', '/api/settings', async c => {
 });
 
 route('PUT', '/api/c/([a-z]+)/([A-Za-z0-9_-]+)', async (c, m) => {
-  const { account } = await needRole(c, ...WRITERS);
+  const { account } = await needRole(c, ...writersFor(m[1]));
   const b = await readBody(c, 3.2e6);
   if (b.id !== m[2]) throw new HttpError(400, 'bad_record', 'Identifiant incohérent.');
   await writeRecords(c, account.id, m[1], [b]); return { ok: true };
 });
 route('POST', '/api/c/([a-z]+)', async (c, m) => {
-  const { account } = await needRole(c, ...WRITERS);
+  const { account } = await needRole(c, ...writersFor(m[1]));
   const b = await readBody(c, 8e6);
   if (!Array.isArray(b.items) || b.items.length > 2000) throw new HttpError(400, 'bad_batch');
   await writeRecords(c, account.id, m[1], b.items); return { ok: true };
 });
 route('DELETE', '/api/c/([a-z]+)/([A-Za-z0-9_-]+)', async (c, m) => {
-  const { account } = await needRole(c, ...WRITERS);
+  const { account } = await needRole(c, ...writersFor(m[1]));
   if (!COLLECTIONS.includes(m[1])) throw new HttpError(404, 'bad_collection');
   await c.run(DELETE_REC, account.id, m[1], m[2], m[2]); return { ok: true };
 });
 route('POST', '/api/c/([a-z]+)/delete', async (c, m) => {
-  const { account } = await needRole(c, ...WRITERS);
+  const { account } = await needRole(c, ...writersFor(m[1]));
   const b = await readBody(c, 1e6);
   if (!COLLECTIONS.includes(m[1]) || !Array.isArray(b.ids)) throw new HttpError(400, 'bad_batch');
   const ids = b.ids.filter(validId);

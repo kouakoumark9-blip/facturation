@@ -185,6 +185,19 @@ async function run() {
   // Écriture
   r = await ED.req('PUT', '/api/c/documents/doc-equipe-1', doc('doc-equipe-1', 'FA-1')); ok(r.status === 200, "l'éditeur crée un document");
   r = await VW.req('PUT', '/api/c/documents/doc-equipe-2', doc('doc-equipe-2', 'FA-2')); ok(r.status === 403, 'le lecteur ne peut pas écrire → ' + r.status);
+  // Comptable : lit tout, gère les dépenses, ne touche ni aux documents ni aux contacts
+  r = await O.req('POST', '/api/members', { name: 'Cora', email: 'cora@exemple.ci', password: 'motdepasse1', role: 'accountant' });
+  ok(r.status === 200 && r.json.member.role === 'accountant', 'le propriétaire crée un comptable');
+  const AC = new Client();
+  {
+    r = await AC.req('POST', '/api/login', { email: 'cora@exemple.ci', password: 'motdepasse1' }); ok(r.status === 200 && r.json.account.role === 'accountant', 'le comptable se connecte');
+    r = await AC.req('PUT', '/api/c/expenses/dep-compta-1', { id: 'dep-compta-1', amount: 5000 }); ok(r.status === 200, 'le comptable enregistre une dépense → ' + r.status);
+    r = await AC.req('PUT', '/api/c/documents/doc-compta-1', doc('doc-compta-1', 'FA-C')); ok(r.status === 403, 'le comptable ne peut pas écrire un document → ' + r.status);
+    r = await AC.req('PUT', '/api/c/contacts/ctc-compta-1', { id: 'ctc-compta-1', name: 'X' }); ok(r.status === 403, 'le comptable ne peut pas écrire un contact → ' + r.status);
+    r = await AC.req('GET', '/api/data'); ok(r.status === 200 && r.json.expenses['dep-compta-1'], 'le comptable lit les données et sa dépense');
+    r = await AC.req('DELETE', '/api/c/expenses/dep-compta-1'); ok(r.status === 200, 'le comptable supprime une dépense');
+    r = await AC.req('POST', '/api/c/documents/delete', { ids: ['doc-equipe-1'] }); ok(r.status === 403, 'le comptable ne supprime pas de documents → ' + r.status);
+  }
   r = await VW.req('DELETE', '/api/c/documents/doc-equipe-1'); ok(r.status === 403, 'le lecteur ne peut pas supprimer');
   r = await VW.req('POST', '/api/c/documents/delete', { ids: ['doc-equipe-1'] }); ok(r.status === 403, 'le lecteur ne peut pas supprimer en groupe');
   r = await VW.req('POST', '/api/c/documents', { items: [doc('doc-equipe-3', 'FA-3')] }); ok(r.status === 403, "le lecteur ne peut pas écrire en groupe");
@@ -197,7 +210,7 @@ async function run() {
   r = await AD.req('PATCH', '/api/account', { name: 'pirate' }); ok(r.status === 403, "l'administrateur ne modifie pas le compte du propriétaire");
   r = await AD.req('DELETE', '/api/account'); ok(r.status === 403, "l'administrateur ne supprime pas le compte");
   // Gestion de l'équipe
-  r = await AD.req('GET', '/api/members'); ok(r.status === 200 && r.json.members.length === 3, "l'administrateur voit les 3 collaborateurs");
+  r = await AD.req('GET', '/api/members'); ok(r.status === 200 && r.json.members.length === 4, "l'administrateur voit les 4 collaborateurs (dont le comptable)");
   r = await AD.req('POST', '/api/members', { name: 'Autre', email: 'autre@exemple.ci', password: 'motdepasse1', role: 'admin' }); ok(r.status === 403, "l'administrateur ne nomme pas d'administrateur");
   r = await AD.req('PATCH', '/api/members/' + admId, { role: 'viewer' }); ok(r.status === 403, "l'administrateur ne modifie pas un administrateur");
   r = await AD.req('PATCH', '/api/members/' + vwId, { role: 'editor' }); ok(r.status === 200 && r.json.member.role === 'editor', "l'administrateur change un rôle");
@@ -219,7 +232,7 @@ async function run() {
   r = await O.req('DELETE', '/api/members/' + vwId); ok(r.status === 200, 'le propriétaire retire un collaborateur');
   r = await VW.req('GET', '/api/data'); ok(r.status === 401, 'sa session est coupée immédiatement');
   r = await new Client().req('POST', '/api/login', { email: 'luc@exemple.ci', password: 'motdepasse1' }); ok(r.status === 401, 'il ne peut plus se connecter');
-  r = await O.req('GET', '/api/members'); ok(r.json.members.length === 2, "il ne reste que 2 collaborateurs");
+  r = await O.req('GET', '/api/members'); ok(r.json.members.length === 3, "il reste 3 collaborateurs");
 
   // ---- Plusieurs sociétés sous un même compte
   const MC = new Client(); await MC.req('POST', '/api/signup', { email: 'multi@exemple.ci', password: 'motdepasse1', name: 'societe-un', settings: { market: 'CI', currency: 'XOF', company: { name: 'Société Un' } } });

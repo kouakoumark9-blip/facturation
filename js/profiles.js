@@ -65,24 +65,60 @@
   };
 
   // Réglages : liste des profils (réservé au propriétaire)
+  const ROLE_OPTS = owner => ['viewer', 'editor', 'accountant', ...(owner ? ['admin'] : [])];
+  const rolesCard = () => '<div class="card"><h2>Les rôles</h2><table class="tbl stack"><thead><tr><th>Rôle</th><th>Peut faire</th></tr></thead><tbody>' +
+    '<tr><td><strong>Propriétaire</strong></td><td>Tout, y compris le mot de passe du compte et sa suppression.</td></tr>' +
+    ['admin', 'accountant', 'editor', 'viewer'].map(r => '<tr><td><strong>' + esc(NF.ROLE_LABELS[r]) + '</strong></td><td>' + esc(NF.ROLE_INFO[r]) + '</td></tr>').join('') + '</tbody></table></div>';
+  NF.rolesCard = rolesCard;
+
   NF.localTeamHtml = function () {
     const owner = NF.can('owner'), users = NF.localUsers();
-    return '<div class="card"><h2>Profils sur cet appareil</h2><p class="muted small" style="margin-top:-6px">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
-      (users.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ['viewer', 'editor', 'admin'].map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' + (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Nouveau PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' +
-      (owner ? '<form class="card" id="lu-form" novalidate><h2>Ajouter un profil</h2><div class="grid g2">' + NF.input('lu-name', 'Nom', '', { req: true }) + NF.input('lu-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) +
-        NF.select('lu-role', 'Rôle', [['viewer', 'Lecteur (consultation)'], ['editor', 'Éditeur (documents, contacts, produits, dépenses)'], ['admin', 'Administrateur (aussi les paramètres)']], 'editor') + '</div><p class="err" id="lu-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div></form>' : '<div class="card"><p class="muted">Seul le propriétaire gère les profils.</p></div>');
+    return '<div class="card"><div class="card-head"><h2>Profils sur cet appareil</h2>' + (owner ? '<button class="btn pri" id="lu-invite">' + icon('plus') + 'Inviter</button>' : '') + '</div>' +
+      '<p class="muted small" style="margin-top:0">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
+      (users.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ROLE_OPTS(true).map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + esc(NF.ROLE_LABELS[r]) + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' +
+        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Code PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' + rolesCard();
+  };
+  const genPin = () => String(Math.floor(1000 + Math.random() * 9000));
+  // Fenêtre « Inviter » : un ou plusieurs noms, un rôle ; un code PIN est généré pour chacun
+  NF.inviteLocal = function (save) {
+    NF.modal({
+      title: 'Inviter', size: 'lg',
+      body: '<form id="inv-form" novalidate>' +
+        NF.textarea('inv-names', 'Nom(s) à inviter (à séparer par une virgule)', '', { rows: 2, ph: 'Ex. : Awa Koné, Ibrahim Traoré' }) +
+        NF.select('inv-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ['admin', NF.ROLE_LABELS.admin]], 'editor') +
+        '<p class="muted small" id="inv-info" style="margin-top:6px"></p><p class="err" id="inv-err" role="alert"></p></form><div id="inv-out"></div>',
+      foot: '<button class="btn" data-close>Fermer</button><button class="btn pri" id="inv-ok">Créer les profils</button>',
+      onOpen: el => {
+        const info = () => { el.querySelector('#inv-info').textContent = NF.ROLE_INFO[el.querySelector('#inv-role').value] || ''; };
+        el.querySelector('#inv-role').addEventListener('change', info); info();
+        const go = async () => {
+          const er = m => { el.querySelector('#inv-err').textContent = m; };
+          const names = el.querySelector('#inv-names').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean), role = el.querySelector('#inv-role').value;
+          if (!names.length) return er('Indiquez au moins un nom.');
+          const seen = new Set(NF.localUsers().map(u => u.name.toLowerCase())), made = [];
+          for (const n of names) {
+            if (seen.has(n.toLowerCase())) return er('« ' + n + ' » existe déjà.');
+            seen.add(n.toLowerCase());
+            const pin = genPin(), salt = NF.makeSalt(); made.push({ id: NF.uid(), name: n, role, salt, hash: await NF.pinHash(pin, salt), pin });
+          }
+          er('');
+          await save(l => made.forEach(m => l.push({ id: m.id, name: m.name, role: m.role, salt: m.salt, hash: m.hash })), true);
+          const txt = made.map(m => m.name + ' : code PIN ' + m.pin).join('\n');
+          el.querySelector('#inv-form').hidden = true; el.querySelector('#inv-ok').hidden = true;
+          el.querySelector('#inv-out').innerHTML = '<p><strong>' + made.length + ' profil' + (made.length > 1 ? 's créés' : ' créé') + '.</strong> Communiquez à chaque personne son code PIN (il peut être changé ensuite) :</p><div class="share-box">' + esc(txt) + '</div>' +
+            '<p><button class="btn" id="inv-copy">' + icon('copy') + 'Copier</button> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Générateur de facture — vos accès :\n' + txt) + '">' + icon('chat') + 'WhatsApp</a></p>';
+          el.querySelector('#inv-copy').addEventListener('click', () => NF.copyText(txt));
+        };
+        el.querySelector('#inv-ok').addEventListener('click', go);
+        el.querySelector('#inv-form').addEventListener('submit', e => { e.preventDefault(); go(); });
+      },
+      onClose: () => NF.route()
+    });
   };
   NF.localTeamBind = function () {
-    const save = async fn => { if (!NF.profile) NF.setProfile({ id: 'owner', role: 'owner', name: 'Propriétaire' }); const s = NF.clone(NF.state.settings); s.localUsers = s.localUsers || []; fn(s.localUsers); await NF.data.saveSettings(s); NF.route(); };
-    $('#lu-form')?.addEventListener('submit', async e => {
-      e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#lu-err').textContent = m; };
-      if (!v['lu-name'].trim()) return er('Indiquez le nom.');
-      if (!/^\d{4,8}$/.test(v['lu-pin'])) return er('Le code PIN doit contenir 4 à 8 chiffres.');
-      if (NF.localUsers().some(u => u.name.toLowerCase() === v['lu-name'].trim().toLowerCase())) return er('Ce nom existe déjà.');
-      const salt = NF.makeSalt(), hash = await NF.pinHash(v['lu-pin'], salt);
-      await save(l => l.push({ id: NF.uid(), name: v['lu-name'].trim(), role: v['lu-role'], salt, hash }));
-      NF.toast('Profil ajouté. Il apparaîtra à la prochaine ouverture.', 'ok');
-    });
+    const save = async (fn, quiet) => { if (!NF.profile) NF.setProfile({ id: 'owner', role: 'owner', name: 'Propriétaire' }); const s = NF.clone(NF.state.settings); s.localUsers = s.localUsers || []; fn(s.localUsers); await NF.data.saveSettings(s); if (!quiet) NF.route(); };
+    $('#lu-invite')?.addEventListener('click', () => NF.inviteLocal(save));
     NF.root.addEventListener('change', async e => { const sel = e.target.closest('[data-lu-role]'); if (sel) await save(l => { l.find(u => u.id === sel.dataset.luRole).role = sel.value; }); });
     NF.root.addEventListener('click', async e => {
       const rm = e.target.closest('[data-lu-rm]'), pin = e.target.closest('[data-lu-pin]');

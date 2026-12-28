@@ -1435,6 +1435,12 @@ tr:hover .tbadge{transform:translateY(-2px);box-shadow:inset 0 1px 0 #fff,0 3px 
 @media (max-width:600px){#inst-bar{right:10px;left:10px;bottom:10px;width:auto}}
 @media (prefers-reduced-motion:reduce){#inst-bar{animation:none}}
 @media print{#inst-bar{display:none}}
+
+.langsw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted,#5c6b72)}
+.langsw select{width:auto;padding:4px 26px 4px 8px;font-size:13px;min-height:0;height:30px}
+.langsw.in-footer{margin-left:12px}
+.auth>.langsw{justify-content:center;margin:16px auto 0}
+@media print{.langsw{display:none}}
 </style>
 </head>
 <body>
@@ -2036,19 +2042,25 @@ window.NF = window.NF || {};
   NF.state = null; // { account, settings, documents, contacts, products, expenses }
 
   // Droits de la personne connectée (serveur : propriétaire, administrateur, éditeur, lecteur ; ailleurs : toujours propriétaire)
-  NF.ROLE_LABELS = { owner: 'Propriétaire', admin: 'Administrateur', editor: 'Éditeur', viewer: 'Lecteur' };
+  NF.ROLE_LABELS = { owner: 'Propriétaire', admin: 'Administrateur', accountant: 'Comptable', editor: 'Utilisateur (éditeur)', viewer: 'Lecteur' };
+  NF.ROLE_INFO = {
+    admin: 'Tout sauf le compte lui-même : paramètres, équipe, données.',
+    accountant: 'Consulte tout (documents, rapports, comptabilité) et gère les dépenses. Ne modifie ni factures ni clients.',
+    editor: 'Crée, modifie et envoie documents, contacts, produits et dépenses. Pas de paramètres.',
+    viewer: 'Consultation seulement : aucune modification.'
+  };
   NF.role = () => NF.state?.account?.role || 'owner';
-  NF.can = what => { const r = NF.role(); return what === 'write' ? r !== 'viewer' : what === 'settings' ? r === 'owner' || r === 'admin' : what === 'owner' ? r === 'owner' : true; };
+  NF.can = what => { const r = NF.role(); return what === 'write' ? r !== 'viewer' && r !== 'accountant' : what === 'expenses' ? r !== 'viewer' : what === 'settings' ? r === 'owner' || r === 'admin' : what === 'owner' ? r === 'owner' : true; };
   const need = what => {
     if (NF.can(what)) return;
-    NF.toast(what === 'write' ? 'Accès en lecture seule : vous ne pouvez pas modifier les données.' : 'Seuls le propriétaire et les administrateurs peuvent modifier les paramètres.', 'bad');
+    NF.toast(what === 'write' || what === 'expenses' ? 'Votre rôle ne permet pas de modifier ces données.' : 'Seuls le propriétaire et les administrateurs peuvent modifier les paramètres.', 'bad');
     throw Object.assign(new Error('forbidden'), { code: 'forbidden' });
   };
   NF.data = {
     list(col) { return Object.values(NF.state?.[col] || {}); },
     get(col, id) { return NF.state?.[col]?.[id] || null; },
     async put(col, obj) {
-      need('write');
+      need(col === 'expenses' ? 'expenses' : 'write');
       obj.updatedAt = Date.now();
       if (!obj.createdAt) obj.createdAt = obj.updatedAt;
       NF.state[col][obj.id] = obj;
@@ -2056,13 +2068,13 @@ window.NF = window.NF || {};
       return obj;
     },
     async putMany(col, objs) {
-      need('write');
+      need(col === 'expenses' ? 'expenses' : 'write');
       const now = Date.now();
       objs.forEach(o => { o.updatedAt = now; o.createdAt = o.createdAt || now; NF.state[col][o.id] = o; });
       await NF.backend.putMany(col, objs);
     },
-    async remove(col, id) { need('write'); delete NF.state[col][id]; await NF.backend.del(col, id); },
-    async removeMany(col, ids) { need('write'); ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
+    async remove(col, id) { need(col === 'expenses' ? 'expenses' : 'write'); delete NF.state[col][id]; await NF.backend.del(col, id); },
+    async removeMany(col, ids) { need(col === 'expenses' ? 'expenses' : 'write'); ids.forEach(id => delete NF.state[col][id]); await NF.backend.delMany(col, ids); },
     async saveSettings(s) { need('settings'); NF.state.settings = s; await NF.backend.saveSettings(s); },
   };
 
@@ -5339,16 +5351,7 @@ window.NF = window.NF || {};
         body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
       } else {
         const owner = NF.can('owner');
-        body = '<div class="card"><h2>Collaborateurs</h2><div id="team-list" class="muted">Chargement…</div></div>' +
-          '<form class="card" id="team-form" novalidate><h2>Ajouter un collaborateur</h2><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
-          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
-          NF.select('t-role', 'Rôle', [['viewer', 'Lecteur'], ['editor', 'Éditeur'], ...(owner ? [['admin', 'Administrateur']] : [])], 'editor') + '</div>' +
-          '<p class="err" id="team-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>' +
-          '<div class="card"><h2>Les rôles</h2><table class="tbl"><thead><tr><th>Rôle</th><th>Peut faire</th></tr></thead><tbody>' +
-          '<tr><td><strong>Propriétaire</strong></td><td>Tout, y compris le nom du compte, l\'adresse e-mail du compte et sa suppression.</td></tr>' +
-          '<tr><td><strong>Administrateur</strong></td><td>Tout sauf le compte lui-même : paramètres, équipe (éditeurs et lecteurs), données.</td></tr>' +
-          '<tr><td><strong>Éditeur</strong></td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits et dépenses. Pas de paramètres.</td></tr>' +
-          '<tr><td><strong>Lecteur</strong></td><td>Consulter uniquement : aucune modification, aucun envoi.</td></tr></tbody></table></div>';
+        body = '<div class="card"><div class="card-head"><h2>Collaborateurs</h2><button class="btn pri" id="team-invite">' + icon('plus') + 'Inviter</button></div><div id="team-list" class="muted">Chargement…</div></div>' + NF.rolesCard();
       }
     }
 
@@ -5451,19 +5454,32 @@ window.NF = window.NF || {};
         box.innerHTML = members.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th></th></tr></thead><tbody>' + members.map(m => {
           const locked = m.role === 'admin' && !owner;
           return '<tr><td><strong>' + esc(m.name) + '</strong></td><td>' + esc(m.email) + '</td><td><select data-role="' + m.id + '" aria-label="Rôle de ' + esc(m.name) + '"' + (locked ? ' disabled' : '') + '>' +
-            ['viewer', 'editor', 'admin'].filter(r => r !== 'admin' || owner || m.role === 'admin').map(r => '<option value="' + r + '"' + (r === m.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select></td>' +
+            ['viewer', 'editor', 'accountant', 'admin'].filter(r => r !== 'admin' || owner || m.role === 'admin').map(r => '<option value="' + r + '"' + (r === m.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select></td>' +
             '<td class="act">' + (locked ? '' : '<button type="button" class="btn sm" data-pw="' + m.id + '">Mot de passe</button> <button type="button" class="btn sm danger" data-rm="' + m.id + '">Retirer</button>') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Aucun collaborateur pour l\'instant : vous êtes seul sur ce compte.</p>';
       };
       const load = async () => { try { members = await NF.backend.members.list(); draw(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger l\'équipe.'; } };
       load();
-      $('#team-form').addEventListener('submit', async e => {
-        e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#team-err').textContent = m; };
-        if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
-        if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
-        if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
-        try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
-        er(''); e.target.reset(); NF.toast('Collaborateur ajouté.', 'ok'); load();
-      });
+      $('#team-invite').addEventListener('click', () => NF.modal({
+        title: 'Inviter un collaborateur', size: 'lg',
+        body: '<form id="team-form" novalidate><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
+          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
+          NF.select('t-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ...(owner ? [['admin', NF.ROLE_LABELS.admin]] : [])], 'editor') + '</div>' +
+          '<p class="muted small" id="t-info" style="margin-top:6px"></p><p class="err" id="team-err" role="alert"></p><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>',
+        foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="t-ok">Inviter</button>',
+        onOpen: el => {
+          const info = () => { el.querySelector('#t-info').textContent = NF.ROLE_INFO[el.querySelector('#t-role').value] || ''; };
+          el.querySelector('#t-role').addEventListener('change', info); info();
+          const go = async () => {
+            const v = NF.formValues(el.querySelector('#team-form')), er = m => { el.querySelector('#team-err').textContent = m; };
+            if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
+            if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
+            if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
+            try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
+            NF.closeModal(); NF.toast('Collaborateur ajouté.', 'ok'); load();
+          };
+          el.querySelector('#t-ok').addEventListener('click', go); el.querySelector('#team-form').addEventListener('submit', e => { e.preventDefault(); go(); });
+        }
+      }));
       box.addEventListener('change', async e => {
         const sel = e.target.closest('[data-role]'); if (!sel) return;
         try { await NF.backend.members.update(sel.dataset.role, { role: sel.value }); NF.toast('Rôle modifié.', 'ok'); } catch (ex) { NF.toast(ex.message || 'Échec.', 'bad'); }
@@ -5901,24 +5917,60 @@ window.NF = window.NF || {};
   };
 
   // Réglages : liste des profils (réservé au propriétaire)
+  const ROLE_OPTS = owner => ['viewer', 'editor', 'accountant', ...(owner ? ['admin'] : [])];
+  const rolesCard = () => '<div class="card"><h2>Les rôles</h2><table class="tbl stack"><thead><tr><th>Rôle</th><th>Peut faire</th></tr></thead><tbody>' +
+    '<tr><td><strong>Propriétaire</strong></td><td>Tout, y compris le mot de passe du compte et sa suppression.</td></tr>' +
+    ['admin', 'accountant', 'editor', 'viewer'].map(r => '<tr><td><strong>' + esc(NF.ROLE_LABELS[r]) + '</strong></td><td>' + esc(NF.ROLE_INFO[r]) + '</td></tr>').join('') + '</tbody></table></div>';
+  NF.rolesCard = rolesCard;
+
   NF.localTeamHtml = function () {
     const owner = NF.can('owner'), users = NF.localUsers();
-    return '<div class="card"><h2>Profils sur cet appareil</h2><p class="muted small" style="margin-top:-6px">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
-      (users.length ? '<table class="tbl"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ['viewer', 'editor', 'admin'].map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + NF.ROLE_LABELS[r] + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' + (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Nouveau PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' +
-      (owner ? '<form class="card" id="lu-form" novalidate><h2>Ajouter un profil</h2><div class="grid g2">' + NF.input('lu-name', 'Nom', '', { req: true }) + NF.input('lu-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) +
-        NF.select('lu-role', 'Rôle', [['viewer', 'Lecteur (consultation)'], ['editor', 'Éditeur (documents, contacts, produits, dépenses)'], ['admin', 'Administrateur (aussi les paramètres)']], 'editor') + '</div><p class="err" id="lu-err" role="alert"></p><div class="toolbar"><button class="btn pri" type="submit">' + icon('plus') + 'Ajouter</button></div></form>' : '<div class="card"><p class="muted">Seul le propriétaire gère les profils.</p></div>');
+    return '<div class="card"><div class="card-head"><h2>Profils sur cet appareil</h2>' + (owner ? '<button class="btn pri" id="lu-invite">' + icon('plus') + 'Inviter</button>' : '') + '</div>' +
+      '<p class="muted small" style="margin-top:0">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
+      (users.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ROLE_OPTS(true).map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + esc(NF.ROLE_LABELS[r]) + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' +
+        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Code PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' + rolesCard();
+  };
+  const genPin = () => String(Math.floor(1000 + Math.random() * 9000));
+  // Fenêtre « Inviter » : un ou plusieurs noms, un rôle ; un code PIN est généré pour chacun
+  NF.inviteLocal = function (save) {
+    NF.modal({
+      title: 'Inviter', size: 'lg',
+      body: '<form id="inv-form" novalidate>' +
+        NF.textarea('inv-names', 'Nom(s) à inviter (à séparer par une virgule)', '', { rows: 2, ph: 'Ex. : Awa Koné, Ibrahim Traoré' }) +
+        NF.select('inv-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ['admin', NF.ROLE_LABELS.admin]], 'editor') +
+        '<p class="muted small" id="inv-info" style="margin-top:6px"></p><p class="err" id="inv-err" role="alert"></p></form><div id="inv-out"></div>',
+      foot: '<button class="btn" data-close>Fermer</button><button class="btn pri" id="inv-ok">Créer les profils</button>',
+      onOpen: el => {
+        const info = () => { el.querySelector('#inv-info').textContent = NF.ROLE_INFO[el.querySelector('#inv-role').value] || ''; };
+        el.querySelector('#inv-role').addEventListener('change', info); info();
+        const go = async () => {
+          const er = m => { el.querySelector('#inv-err').textContent = m; };
+          const names = el.querySelector('#inv-names').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean), role = el.querySelector('#inv-role').value;
+          if (!names.length) return er('Indiquez au moins un nom.');
+          const seen = new Set(NF.localUsers().map(u => u.name.toLowerCase())), made = [];
+          for (const n of names) {
+            if (seen.has(n.toLowerCase())) return er('« ' + n + ' » existe déjà.');
+            seen.add(n.toLowerCase());
+            const pin = genPin(), salt = NF.makeSalt(); made.push({ id: NF.uid(), name: n, role, salt, hash: await NF.pinHash(pin, salt), pin });
+          }
+          er('');
+          await save(l => made.forEach(m => l.push({ id: m.id, name: m.name, role: m.role, salt: m.salt, hash: m.hash })), true);
+          const txt = made.map(m => m.name + ' : code PIN ' + m.pin).join('\n');
+          el.querySelector('#inv-form').hidden = true; el.querySelector('#inv-ok').hidden = true;
+          el.querySelector('#inv-out').innerHTML = '<p><strong>' + made.length + ' profil' + (made.length > 1 ? 's créés' : ' créé') + '.</strong> Communiquez à chaque personne son code PIN (il peut être changé ensuite) :</p><div class="share-box">' + esc(txt) + '</div>' +
+            '<p><button class="btn" id="inv-copy">' + icon('copy') + 'Copier</button> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Générateur de facture — vos accès :\n' + txt) + '">' + icon('chat') + 'WhatsApp</a></p>';
+          el.querySelector('#inv-copy').addEventListener('click', () => NF.copyText(txt));
+        };
+        el.querySelector('#inv-ok').addEventListener('click', go);
+        el.querySelector('#inv-form').addEventListener('submit', e => { e.preventDefault(); go(); });
+      },
+      onClose: () => NF.route()
+    });
   };
   NF.localTeamBind = function () {
-    const save = async fn => { if (!NF.profile) NF.setProfile({ id: 'owner', role: 'owner', name: 'Propriétaire' }); const s = NF.clone(NF.state.settings); s.localUsers = s.localUsers || []; fn(s.localUsers); await NF.data.saveSettings(s); NF.route(); };
-    $('#lu-form')?.addEventListener('submit', async e => {
-      e.preventDefault(); const v = NF.formValues(e.target), er = m => { $('#lu-err').textContent = m; };
-      if (!v['lu-name'].trim()) return er('Indiquez le nom.');
-      if (!/^\d{4,8}$/.test(v['lu-pin'])) return er('Le code PIN doit contenir 4 à 8 chiffres.');
-      if (NF.localUsers().some(u => u.name.toLowerCase() === v['lu-name'].trim().toLowerCase())) return er('Ce nom existe déjà.');
-      const salt = NF.makeSalt(), hash = await NF.pinHash(v['lu-pin'], salt);
-      await save(l => l.push({ id: NF.uid(), name: v['lu-name'].trim(), role: v['lu-role'], salt, hash }));
-      NF.toast('Profil ajouté. Il apparaîtra à la prochaine ouverture.', 'ok');
-    });
+    const save = async (fn, quiet) => { if (!NF.profile) NF.setProfile({ id: 'owner', role: 'owner', name: 'Propriétaire' }); const s = NF.clone(NF.state.settings); s.localUsers = s.localUsers || []; fn(s.localUsers); await NF.data.saveSettings(s); if (!quiet) NF.route(); };
+    $('#lu-invite')?.addEventListener('click', () => NF.inviteLocal(save));
     NF.root.addEventListener('change', async e => { const sel = e.target.closest('[data-lu-role]'); if (sel) await save(l => { l.find(u => u.id === sel.dataset.luRole).role = sel.value; }); });
     NF.root.addEventListener('click', async e => {
       const rm = e.target.closest('[data-lu-rm]'), pin = e.target.closest('[data-lu-pin]');
@@ -6457,10 +6509,10 @@ window.NF = window.NF || {};
       '<div class="d-tip"><strong>Astuce</strong> Si vous supprimez un entrepôt, son stock est rattaché au premier entrepôt restant.</div>', []],
     ['equipe', 'Compte', 'Équipe et droits', "Inviter des collaborateurs avec un rôle (serveur uniquement).",
       '<p>Plusieurs personnes peuvent travailler sur le même compte, chacune avec son adresse e-mail et son mot de passe. Cette fonction demande le <strong>serveur</strong> de l\'application ; avec le fichier seul ou l\'artifact, les données ne sont accessibles qu\'à vous.</p>' +
-      '<h2>Ajouter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
-      '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
+      '<h2>Inviter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>, puis le bouton <strong>Inviter</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
+      '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Comptable</td><td>Consulte tout (documents, rapports, comptabilité) et gère les dépenses ; ne modifie ni les factures ni les clients.</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
       '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>' +
-      '<h2>Sans serveur : les profils sur l\'appareil</h2><p>Sans serveur, Mon compte → <strong>Équipe et droits</strong> propose des <strong>profils avec code PIN</strong> (4 à 8 chiffres) : administrateur, éditeur ou lecteur. À l\'ouverture, l\'application demande « Qui êtes-vous ? » ; le propriétaire se reconnaît avec le mot de passe du compte. « Changer de profil » est dans le menu de votre adresse e-mail.</p>' +
+      '<h2>Langue de l\'application</h2><p>Le sélecteur <strong>🌐</strong> en bas de page (et sous le formulaire de connexion) passe l\'interface en <strong>English</strong>. La langue des <em>documents</em> se règle séparément (« Plus d\'options » ou Options par défaut).</p><h2>Sans serveur : les profils sur l\'appareil</h2><p>Sans serveur, Mon compte → <strong>Équipe et droits</strong> propose des <strong>profils avec code PIN</strong> (4 à 8 chiffres) : administrateur, comptable, éditeur ou lecteur ; le bouton <strong>Inviter</strong> crée plusieurs profils d\'un coup avec des codes PIN générés. À l\'ouverture, l\'application demande « Qui êtes-vous ? » ; le propriétaire se reconnaît avec le mot de passe du compte. « Changer de profil » est dans le menu de votre adresse e-mail.</p>' +
       '<div class="d-tip"><strong>Limite</strong> Sans serveur, les données restent dans le navigateur : les profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</div>', []],
     ['remise', 'Ventes', 'Remise globale, note interne et états', "Remise sur tout le document, mémo privé, menu d'état.",
       '<h2>Remise globale</h2><p>Dans « Plus d\'options », saisissez la <strong>Remise globale</strong> et choisissez à côté si c\'est un <strong>pourcentage (%)</strong>, un <strong>montant</strong> à retirer, ou le <strong>prix final</strong> que le client paiera (la remise est alors calculée pour vous). Pour une remise sur un seul article, cliquez sur « Ajouter Réduction » : la même liste permet de choisir %, montant ou prix final. Une remise ne dépasse jamais le montant de la ligne (ou du document). Elle s\'applique à tout le document, après les remises de ligne : le document affiche le sous-total, la remise puis le total, et la TVA de chaque taux est réduite dans la même proportion.</p>' +
@@ -6575,6 +6627,222 @@ window.NF = window.NF || {};
   window.addEventListener('load', () => setTimeout(draw, 700));
 })();
 </script>
+<script>/* Générateur de facture — interface en anglais (français → anglais). Les textes absents restent en français. */
+window.NF_EN = {
+  // Navigation
+  'Accueil': 'Home', 'Ventes': 'Sales', 'Articles et tiers': 'Products and contacts', 'Règlements et suivi': 'Payments and tracking', 'Mon compte': 'My account', 'Documentation': 'Documentation', 'Aide': 'Help',
+  'Déconnexion': 'Log out', 'Se déconnecter': 'Log out', 'Se connecter': 'Log in', 'Connexion': 'Log in', "S'inscrire": 'Sign up', "S'INSCRIRE": 'SIGN UP', 'Créer mon compte': 'Create my account', 'CRÉER →': 'CREATE →',
+  'Documents': 'Documents', 'Factures': 'Invoices', 'Facture': 'Invoice', 'Devis': 'Quotes', 'Factures proforma': 'Proforma invoices', 'Facture proforma': 'Proforma invoice', 'Bons de commande': 'Purchase orders', 'Bon de commande': 'Purchase order',
+  "Factures d'acompte": 'Down payment invoices', "Facture d'acompte": 'Down payment invoice', 'Factures de solde': 'Final invoices', 'Facture de solde': 'Final invoice', "Factures d'avoir": 'Credit notes', "Facture d'avoir": 'Credit note', 'Avoir': 'Credit note', 'Avoirs': 'Credit notes',
+  'Bons de livraison': 'Delivery notes', 'Bon de livraison': 'Delivery note', "Bons d'intervention": 'Service reports', "Bon d'intervention": 'Service report', 'Reçus': 'Receipts', 'Reçu': 'Receipt', 'Reçu de paiement': 'Payment receipt', 'Reçus de paiement': 'Payment receipts',
+  'Autres documents': 'Other documents', 'Documents de facturation': 'Billing documents', 'Documents test': 'Test documents', 'Document test': 'Test document', 'Document': 'Document',
+  'Clients': 'Customers', 'Client': 'Customer', 'Fournisseurs': 'Suppliers', 'Fournisseur': 'Supplier', 'Contacts': 'Contacts', 'Clients et fournisseurs': 'Customers and suppliers', 'Nouveau contact': 'New contact', 'Nouveau client': 'New customer',
+  'Produits': 'Products', 'Produit': 'Product', 'Produits et services': 'Products and services', 'Produits et stock': 'Products and stock', 'Stock': 'Stock', 'stock': 'stock', 'Entrepôt': 'Warehouse', 'Entrepôts': 'Warehouses', 'Services': 'Services',
+  'Dépenses': 'Expenses', 'Dépense': 'Expense', 'Paiements': 'Payments', 'Paiements reçus': 'Payments received', 'Revenus': 'Income', 'Rapports': 'Reports', 'Comptabilité': 'Accounting', 'Comptabilité simplifiée': 'Simplified accounting',
+  'Impayés': 'Unpaid', 'Impayés et relances': 'Unpaid invoices and reminders', 'Échéancier': 'Payment schedule', 'Décisionnel': 'Dashboard', 'Commissions': 'Commissions', 'Rapports de ventes': 'Sales reports', 'Par client': 'By customer', 'Par produit': 'By product',
+  'CA': 'Revenue', 'TVA': 'VAT', 'Revenus et dépenses': 'Income and expenses', 'Factures récurrentes': 'Recurring invoices', 'Récurrentes': 'Recurring', 'Rendre récurrente': 'Make recurring',
+  'Paramètres': 'Settings', 'Votre compte': 'Your account', 'Entreprise et logo': 'Company and logo', 'Options par défaut': 'Default options', "Paramètres d'impression": 'Print settings', 'Services et entrepôts': 'Departments and warehouses',
+  'Numérotation des documents': 'Document numbering', 'Envoi par e-mail': 'Sending by e-mail', 'Relances': 'Reminders', 'Formats des documents': 'Document formats', 'Mes sociétés': 'My companies', 'Équipe et droits': 'Team and permissions', 'Sauvegarde et import': 'Backup and import',
+  'Mon accès': 'My access', 'Sauvegarde, import et démo': 'Backup, import and demo',
+  // Actions
+  'Nouveau': 'New', 'Nouvelle facture': 'New invoice', 'Nouveau devis': 'New quote', 'Nouvelle dépense': 'New expense', 'Nouveau produit': 'New product', 'Créer': 'Create', 'Créer une facture': 'Create an invoice', 'Créer un avoir': 'Create a credit note', 'Créer un reçu': 'Create a receipt',
+  'Créer un bon de livraison': 'Create a delivery note', "Créer une facture d'acompte": 'Create a down payment invoice', 'Créer une facture de solde': 'Create a final invoice', 'Créer la société': 'Create the company', 'Créer / Plus': 'Create / More',
+  'Ajouter': 'Add', 'Modifier': 'Edit', 'Supprimer': 'Delete', 'Retirer': 'Remove', 'Dupliquer': 'Duplicate', 'Enregistrer': 'Save', 'Enregistrer les modifications': 'Save changes', 'Annuler': 'Cancel', 'Fermer': 'Close', 'Retour': 'Back', 'Ouvrir': 'Open',
+  'Envoyer': 'Send', 'Imprimer': 'Print', 'Exporter': 'Export', 'Importer': 'Import', 'Télécharger': 'Download', 'Télécharger le PDF': 'Download PDF', 'Télécharger en fichier HTML': 'Download as HTML file', 'Copier': 'Copy', 'Aperçu': 'Preview', 'Afficher': 'Show', 'Changer': 'Change',
+  'Exporter en CSV': 'Export to CSV', 'Exporter en CSV (Excel)': 'Export to CSV (Excel)', 'Export CSV': 'CSV export', 'Exporter toutes les données': 'Export all data', 'Copier le tableau': 'Copy table', 'Copier les données': 'Copy data', 'Démarrer': 'Get started',
+  'Convertir en facture': 'Convert to invoice', 'Transformer en un autre type…': 'Convert to another type…', 'Enregistrer un paiement': 'Record a payment', 'Envoyer, imprimer, exporter': 'Send, print, export', 'Actions groupées': 'Bulk actions', 'Plus tard': 'Later',
+  'Ajouter un fichier': 'Add a file', 'Ajouter un service': 'Add a department', 'Ajouter un entrepôt': 'Add a warehouse', 'Ajouter une société': 'Add a company', 'Ajouter un collaborateur': 'Add a team member', '+ Ajouter un commercial': '+ Add a salesperson', 'Ajouter Réduction': 'Add discount',
+  'Inviter': 'Invite', 'Inviter un collaborateur': 'Invite a team member', 'Créer les profils': 'Create profiles', 'Code PIN': 'PIN code', 'Mot de passe': 'Password', 'Rôle': 'Role', 'Les rôles': 'Roles', 'Droits': 'Permissions', 'Nom': 'Name', 'Peut faire': 'Can do',
+  'Cliquez ici pour télécharger': 'Click here to download', "Installer l'application": 'Install the app', 'Installer maintenant': 'Install now', 'Application gratuite pour ordinateur': 'Free app for computer', 'Application gratuite pour Android': 'Free app for Android', 'Application gratuite pour iPhone et iPad': 'Free app for iPhone and iPad',
+  'Fonctionne sans connexion': 'Works offline', "Ouverture en un clic depuis l'écran d'accueil": 'Opens in one click from your home screen', 'Vos données restent sur votre appareil': 'Your data stays on your device',
+  // États
+  'Créé': 'Created', 'Créée': 'Created', 'Envoyé': 'Sent', 'Envoyée': 'Sent', 'Payé': 'Paid', 'Payée': 'Paid', 'Payé en partie': 'Partially paid', 'Annulé': 'Cancelled', 'Annulée': 'Cancelled', 'Annulé(e)': 'Cancelled', 'Accepté': 'Accepted', 'Refusé': 'Rejected', 'En attente': 'Pending',
+  'En retard': 'Overdue', 'Expiré': 'Expired', 'Actif': 'Active', 'Dont en retard': 'Of which overdue', 'Aucun retard': 'No overdue', 'Connecté': 'Signed in', 'Brouillon': 'Draft', 'Créée / en attente de paiement': 'Created / awaiting payment', 'Devis en attente': 'Pending quotes',
+  // Colonnes et champs
+  'Type': 'Type', 'N°': 'No.', 'Numéro': 'Number', 'Date': 'Date', 'État': 'Status', 'Statut': 'Status', 'Échéance': 'Due date', 'Reste': 'Balance', 'Reste dû': 'Amount due', 'HT': 'excl. VAT', 'TTC': 'incl. VAT', 'Total HT': 'Total excl. VAT', 'Total TTC': 'Total incl. VAT', 'Total TVA': 'Total VAT',
+  'Total': 'Total', 'Sous-total': 'Subtotal', 'Remise': 'Discount', 'Désignation': 'Description', 'Description': 'Description', 'Quantité': 'Quantity', 'Qté': 'Qty', 'Unité': 'Unit', 'Prix': 'Price', 'Prix unitaire': 'Unit price', 'P.U.': 'Unit price', 'Référence': 'Reference', 'Catégorie': 'Category',
+  'Montant': 'Amount', 'montant': 'amount', 'Encaissé': 'Collected', 'Payé le': 'Paid on', 'Date de paiement': 'Payment date', "Date d'émission": 'Issue date', "Date d'échéance": 'Due date', 'Date de création': 'Creation date', 'Créé le': 'Created on', 'Date de vente': 'Sale date', 'Date de livraison': 'Delivery date',
+  'Mode de règlement': 'Payment method', 'mode de règlement': 'payment method', 'Espèces': 'Cash', 'Chèque': 'Cheque', 'Virement': 'Bank transfer', 'Carte bancaire': 'Bank card', 'Mobile Money': 'Mobile Money', 'Banque': 'Bank', 'Adresse': 'Address', 'Adresse e-mail': 'E-mail address', 'E-mail': 'E-mail', 'Téléphone': 'Phone', 'Ville': 'City', 'Pays': 'Country', 'Code postal': 'Postal code', 'Code postal / BP': 'Postal code / P.O. box',
+  'Civilité': 'Title', 'Capital social': 'Share capital', 'Dénomination sociale': 'Legal name', 'Devise': 'Currency', 'Langue du document': 'Document language', 'Langue des documents': 'Document language', "Format d'impression": 'Print format', 'Objet': 'Subject', 'Notes': 'Notes', 'Vendeur': 'Seller', 'Acheteur': 'Buyer', 'Nom du vendeur': 'Salesperson name',
+  'Informations spécifiques': 'Specific information', 'Mention spécifique': 'Specific notice', 'Montant payé': 'Amount paid', 'Montant remboursé': 'Amount refunded', 'Remise globale': 'Overall discount', 'Montant en lettres': 'Amount in words', 'Afficher le montant en lettres': 'Show the amount in words',
+  'Texte': 'Text', 'Ligne de texte': 'Text line', 'Saut de page': 'Page break', '+ Remise': '+ Discount', 'Retirer la remise': 'Remove discount', 'Plus d\'options': 'More options', "Plus d'options": 'More options', 'Étiquette': 'Label',
+  'Taux de TVA par défaut': 'Default VAT rate', 'TVA collectée': 'VAT collected', 'TVA récupérable': 'Recoverable VAT', 'TVA nette': 'Net VAT', 'TVA %': 'VAT %', 'Exonéré (0 %)': 'Exempt (0%)', 'Taux normal (18 %)': 'Standard rate (18%)', 'Taux réduit (9 %)': 'Reduced rate (9%)',
+  // Tableau de bord, rapports
+  'Chiffre d\'affaires TTC': 'Revenue incl. VAT', "Chiffre d'affaires TTC": 'Revenue incl. VAT', 'Reste à encaisser': 'Left to collect', 'À encaisser': 'To collect', 'Dépenses HT': 'Expenses excl. VAT', 'Dépenses à payer': 'Expenses to pay', 'Dépenses par catégorie': 'Expenses by category', 'Ventes HT': 'Sales excl. VAT',
+  'Ventes et dépenses par mois (HT)': 'Sales and expenses by month (excl. VAT)', 'Meilleurs clients': 'Top customers', 'Produits et services les plus vendus (HT)': 'Best-selling products and services (excl. VAT)', 'Mois': 'Month', 'Année': 'Year', 'Ce mois': 'This month', 'Ce trimestre': 'This quarter', 'Cette année': 'This year', "Aujourd'hui": 'Today',
+  'Commerciaux et taux de commission': 'Salespeople and commission rates', 'Commission (%)': 'Commission (%)', 'Commercial': 'Salesperson', 'Taux': 'Rate', 'Encaissé HT': 'Collected excl. VAT', 'Résultat': 'Result', 'Compte de résultat': 'Income statement', 'Bilan simplifié': 'Simplified balance sheet', 'Balance': 'Trial balance', 'Journal': 'Journal', 'Débit': 'Debit', 'Crédit': 'Credit',
+  'Légende': 'Legend', 'Dépenses et paiements': 'Expenses and payments', 'Exercice comptable': 'Fiscal year', 'Exercice en cours': 'Current fiscal year', 'Exercice précédent': 'Previous fiscal year', 'TVA collectée par taux': 'VAT collected by rate', 'Base HT': 'Base excl. VAT',
+  'Janvier': 'January', 'Février': 'February', 'Mars': 'March', 'Avril': 'April', 'Mai': 'May', 'Juin': 'June', 'Juillet': 'July', 'Août': 'August', 'Septembre': 'September', 'Octobre': 'October', 'Novembre': 'November', 'Décembre': 'December',
+  'janv.': 'Jan', 'févr.': 'Feb', 'mars': 'Mar', 'avr.': 'Apr', 'mai': 'May', 'juin': 'Jun', 'juil.': 'Jul', 'août': 'Aug', 'sept.': 'Sep', 'oct.': 'Oct', 'nov.': 'Nov', 'déc.': 'Dec',
+  // Compte, auth
+  "Adresse e-mail du propriétaire": 'Owner e-mail address', 'Confirmer l\'adresse e-mail': 'Confirm e-mail address', "Confirmer l'adresse e-mail": 'Confirm e-mail address', 'Confirmer le nouveau mot de passe': 'Confirm new password', 'Afficher le mot de passe': 'Show password', '8 caractères minimum': '8 characters minimum',
+  'Pays de l\'entreprise': 'Company country', "Pays de l'entreprise": 'Company country', 'Inscription en ligne 100 % gratuite': '100% free online sign-up', 'Une facturation claire, rapide et sans engagement.': 'Clear, fast invoicing with no commitment.', 'Choisissez le nom du compte à créer': 'Choose the account name to create',
+  'Compte créé le': 'Account created on', 'Code de parrainage': 'Referral code', 'Abonnement actuel': 'Current plan', "Conditions générales d'utilisation": 'Terms of use', 'Politique de confidentialité': 'Privacy policy', 'Qui êtes-vous ?': 'Who are you?', 'QUI ÊTES-VOUS ?': 'WHO ARE YOU?', 'Propriétaire': 'Owner',
+  'Administrateur': 'Administrator', 'Comptable': 'Accountant', 'Utilisateur (éditeur)': 'User (editor)', 'Éditeur': 'Editor', 'Lecteur': 'Viewer', 'Profils sur cet appareil': 'Profiles on this device', 'Collaborateurs': 'Team members', 'Chargement…': 'Loading…',
+  'Ce navigateur (localStorage)': 'This browser (localStorage)', 'Données enregistrées dans ce navigateur': 'Data saved in this browser', 'Données enregistrées sur le serveur': 'Data saved on the server', 'Mot de passe provisoire (8 caractères minimum)': 'Temporary password (8 characters minimum)',
+  'Consultation seulement : aucune modification.': 'Read-only: no changes allowed.', 'Aucun profil : l\'application s\'ouvre directement, comme maintenant.': 'No profiles: the app opens directly, as it does now.', "Aucun profil : l'application s'ouvre directement, comme maintenant.": 'No profiles: the app opens directly, as it does now.',
+  // Paramètres
+  'Logo': 'Logo', 'Couleur principale': 'Main colour', 'Entreprise et logo ': 'Company and logo', 'Entreprise individuelle': 'Sole proprietorship', 'Association / ONG': 'Association / NGO', 'Association': 'Association', 'Appliquer la TVA aux nouveaux documents': 'Apply VAT to new documents', 'Afficher les coordonnées bancaires et Mobile Money': 'Show bank and Mobile Money details',
+  'Afficher la zone de signature (devis et bons de livraison)': 'Show the signature box (quotes and delivery notes)', 'Délai de paiement des factures (jours)': 'Invoice payment term (days)', 'Durée de validité des devis (jours)': 'Quote validity (days)', 'Début de l\'exercice comptable': 'Start of fiscal year', "Début de l'exercice comptable": 'Start of fiscal year',
+  'Apparence des documents': 'Document appearance', 'Catégories de documents': 'Document categories', 'Exports pour Excel ou votre comptable': 'Exports for Excel or your accountant', 'Export des documents': 'Export documents', 'Documents comptables': 'Accounting documents', 'Données de démonstration': 'Demo data', 'Charger la démonstration': 'Load demo',
+  'Choisir une image (PNG, JPG ou WebP)': 'Choose an image (PNG, JPG or WebP)', 'Aucun logo : le nom de l\'entreprise s\'affichera en tête des documents.': "No logo: the company name will appear at the top of documents.", "Aucun logo : le nom de l'entreprise s'affichera en tête des documents.": "No logo: the company name will appear at the top of documents.",
+  'Aucun entrepôt : le stock de chaque produit est global.': "No warehouse: each product's stock is global.", "Aucun service : tous les documents portent les coordonnées de l'entreprise.": 'No department: all documents carry the company details.', 'Aucun élément à afficher.': 'Nothing to display.', 'Aucun paiement ne correspond à ces filtres.': 'No payment matches these filters.',
+  'Choisir la langue d\'un document ou de tous vos nouveaux documents.': 'Choose the language of a document or of all your new documents.', 'Documents en anglais': 'Documents in English', 'English': 'English', 'Français': 'Français',
+  'Ticket thermique 80 mm': 'Thermal receipt 80 mm', 'Ticket thermique 58 mm': 'Thermal receipt 58 mm', 'Ticket thermique en PDF (80 mm)': 'Thermal receipt as PDF (80 mm)', 'Ticket thermique en PDF (58 mm)': 'Thermal receipt as PDF (58 mm)',
+  'Classique': 'Classic', 'Compact': 'Compact', 'Exécutif': 'Executive', 'Entreprenant': 'Enterprising', 'Cartouche': 'Cartouche', 'Bandeau': 'Banner', 'Bandes': 'Stripes', 'Encadré': 'Framed', 'Ardoise': 'Slate', 'Classique doré': 'Classic gold',
+  // Messages courants
+  'Aucune ligne': 'No items', 'Total :': 'Total:', 'À payer': 'To pay', 'À payer :': 'To pay:', 'À réception': 'On receipt', 'À la commande': 'On order', 'Astuce': 'Tip', 'À savoir': 'Good to know', 'Bon à savoir': 'Good to know', 'Autre': 'Other', 'Autres': 'Others', 'Autre…': 'Other…', 'jamais': 'never',
+  "Ce document ou cette page n'existe pas, ou a été supprimé.": 'This document or page does not exist, or has been deleted.', 'Données enregistrées dans votre espace privé Claude': 'Data saved in your private Claude space',
+  '— Ne pas afficher —': '— Do not show —', 'Colonnes affichées…': 'Columns shown…', 'Écrire un mot ou n°': 'Type a word or no.', 'Client, n° de document, référence': 'Customer, document no., reference', 'Date de création ↓': 'Creation date ↓',
+  'Facture le reste en déduisant les acomptes déjà facturés.': 'Invoices the balance after deducting down payments already invoiced.', 'Facture une partie du montant à l\'avance, en pourcentage.': 'Invoices part of the amount in advance, as a percentage.', "Facture une partie du montant à l'avance, en pourcentage.": 'Invoices part of the amount in advance, as a percentage.',
+  'Demande de paiement d\'une vente ou d\'une prestation.': 'Payment request for a sale or service.', "Demande de paiement d'une vente ou d'une prestation.": 'Payment request for a sale or service.', 'Du devis à la facture, acompte, solde, avoir, reçu, bon de livraison.': 'From quote to invoice: down payment, balance, credit note, receipt, delivery note.',
+  'Catalogue, import CSV et suivi du stock.': 'Catalogue, CSV import and stock tracking.', 'Enregistrer vos achats et charges.': 'Record your purchases and expenses.', 'Encaisser et suivre les paiements': 'Collect and track payments', 'Envoi par WhatsApp ou e-mail': 'Sending by WhatsApp or e-mail',
+  'Coordonnées, logo, identifiants fiscaux, banque et Mobile Money.': 'Contact details, logo, tax IDs, bank and Mobile Money.', 'Taux par pays, activer ou non la TVA, taux par ligne.': 'Rates by country, enable VAT or not, per-line rates.', 'Chiffre d\'affaires, clients, produits, impayés, résultat.': 'Revenue, customers, products, unpaid invoices, result.', "Chiffre d'affaires, clients, produits, impayés, résultat.": 'Revenue, customers, products, unpaid invoices, result.',
+  'WhatsApp, e-mail, PDF, HTML et tickets pour imprimante thermique.': 'WhatsApp, e-mail, PDF, HTML and thermal printer receipts.', 'États, règlements partiels, Mobile Money, impayés et relances.': 'Statuses, partial payments, Mobile Money, unpaid invoices and reminders.', 'Créer votre compte et faire votre première facture en 5 minutes.': 'Create your account and make your first invoice in 5 minutes.',
+  'Exporter, restaurer et comprendre où sont stockées vos données.': 'Export, restore and understand where your data is stored.', 'Compte rendu d\'une prestation réalisée chez le client.': "Report on a service carried out at the customer's.", "Compte rendu d'une prestation réalisée chez le client.": "Report on a service carried out at the customer's.",
+  'Confirme la commande d\'un client ou à un fournisseur.': 'Confirms an order from a customer or to a supplier.', "Confirme la commande d'un client ou à un fournisseur.": 'Confirms an order from a customer or to a supplier.',
+  'Revenir à l\'inscription': 'Back to sign-up', "← Revenir à l'inscription": '← Back to sign-up', 'Deuxième étape : donnez un nom à votre compte.': 'Second step: give your account a name.', "Donnez un nom à votre compte (c'est son identifiant).": 'Give your account a name (it is its identifier).',
+  'Montants exprimés en': 'Amounts in', 'Langue de l\'interface': 'Interface language', "Langue de l'interface": 'Interface language', 'Langue': 'Language',
+};
+
+// Deuxième lot : écrans de saisie, paramètres, listes, pays et catégories
+Object.assign(window.NF_EN, {
+  'Retour au tableau de bord': 'Back to dashboard', "Retour à l'accueil (tableau de bord)": 'Back to home (dashboard)', 'Règlement': 'Payment', 'Règlements reçus': 'Payments received', 'Réf.': 'Ref.', 'Régime d\'imposition': 'Tax regime', "Régime d'imposition": 'Tax regime', "Régime de l'entreprenant": 'Entrepreneur regime',
+  "Réel normal d'imposition": 'Standard taxation', "Réel simplifié d'imposition": 'Simplified taxation', "Impôt synthétique / micro-entreprise": 'Flat tax / micro-enterprise', 'SCOOPS (coopérative)': 'SCOOPS (cooperative)', 'Réinitialiser les filtres': 'Reset filters', 'Résumé': 'Summary', 'Sécurité': 'Security', 'Sélectionner': 'Select',
+  'Société': 'Company', 'Solde prévisionnel': 'Projected balance', 'Supprimer la démonstration': 'Delete the demo', 'Sauvegarde des données': 'Data backup', 'Sauvegarde et données': 'Backup and data', 'Sauvegarder et afficher': 'Save and view', 'Service émetteur': 'Issuing department', 'Services émetteurs': 'Issuing departments',
+  'Texte du message': 'Message text', 'Textes par défaut': 'Default texts', 'Tous les contacts': 'All contacts', 'Tous les journaux': 'All journals', 'Tous les revenus': 'All income', 'Tout sélectionner': 'Select all', 'Toutes les catégories': 'All categories', 'Toutes les dates': 'All dates', 'Transformer un document': 'Convert a document',
+  'Type de remise': 'Discount type', 'Télécharger la sauvegarde': 'Download the backup', "Télécharger l'application": 'Download the app', 'Utiliser sur téléphone': 'Use on a phone', 'Valeurs par défaut des nouveaux documents': 'Default values for new documents', 'Ventes en devises étrangères': 'Sales in foreign currencies',
+  'Votre téléphone': 'Your phone', 'Échéance le': 'Due on', 'Émetteur': 'Issuer', 'Élégant': 'Elegant', 'Facturé': 'Invoiced', 'Facturé à': 'Bill to', 'Filtres et recherche': 'Filters and search', 'Fin du mois': 'End of month', 'Français ': 'Français', 'Formats des documents de facturation': 'Billing document formats', 'Formats d\'impression supplémentaires': 'Additional print formats', "Formats d'impression supplémentaires": 'Additional print formats',
+  'Fusionner avec les données actuelles': 'Merge with current data', 'Générateur de facture': 'Invoice Generator', 'Générateur': 'Generator', 'Identité': 'Identity', "Identité de l'entreprise": 'Company identity', 'Importer une sauvegarde': 'Import a backup', 'Fichier de sauvegarde (.json)': 'Backup file (.json)', 'Libellé': 'Label', 'Lieu de création': 'Place of issue', 'Limites à connaître': 'Limits to know',
+  'Lancer la recherche': 'Search', 'Recherche avancée': 'Advanced search', 'Rechercher un produit': 'Search for a product', 'Rechercher un produit ou une référence': 'Search for a product or reference', 'Rechercher une dépense': 'Search for an expense', 'Mot-clé ou n°': 'Keyword or no.', 'Mentions légales': 'Legal notices', 'Menu d\'état': 'Status menu', "Menu d'état": 'Status menu', 'Message de relance': 'Reminder message', "Message d'envoi des documents": 'Document sending message',
+  'Mode de règlement par défaut': 'Default payment method', 'Modifié le': 'Modified on', 'Modèles et impression': 'Templates and printing', 'Mot de passe actuel': 'Current password', 'Nouveau mot de passe': 'New password', 'Laissez vide pour conserver le mot de passe actuel.': 'Leave empty to keep the current password.', 'Nature du client': 'Customer type', 'Nature du contact': 'Contact type', 'Nom de famille': 'Last name', 'Prénom': 'First name',
+  'Nom de la société': 'Company name', 'Nom de votre entreprise': 'Your company name', 'Nom du client': 'Customer name', 'Nom du compte': 'Account name', 'Nom ou raison sociale — tapez pour rechercher': 'Name or business name — type to search', 'Nombre de jours de retard': 'Days overdue', 'Non échues': 'Not yet due', 'Note interne (jamais imprimée ni envoyée)': 'Internal note (never printed or sent)',
+  'Nouveau bon de commande': 'New purchase order', 'Nouveau bon de livraison': 'New delivery note', 'Nouveau reçu': 'New receipt', 'Nouvelle facture de solde': 'New final invoice', 'Numéro du document': 'Document number', 'Numéro(s) Mobile Money': 'Mobile Money number(s)', 'Numérotation': 'Numbering', 'Numérotation et formats': 'Numbering and formats', 'N° et nom de rue': 'Street number and name', 'Objet du message': 'Message subject',
+  'Pays d\'activité': 'Country of business', "Pays d'activité": 'Country of business', 'Personne de contact': 'Contact person', 'Pied de page': 'Footer', 'Pièce': 'Piece', 'Période': 'Period', 'Plusieurs sociétés': 'Multiple companies', 'Produit ou service': 'Product or service', 'Préfixe — Facture': 'Prefix — Invoice', 'Préfixe — Devis': 'Prefix — Quote', 'Préfixe — Avoir': 'Prefix — Credit note', 'Préfixe — Reçu': 'Prefix — Receipt',
+  "Préfixe — Bon de livraison": 'Prefix — Delivery note', "Préfixe — Bon de commande": 'Prefix — Purchase order', "Préfixe — Bon d'intervention": 'Prefix — Service report', "Préfixe — Facture d'acompte": 'Prefix — Down payment invoice', 'Préfixe — Facture de solde': 'Prefix — Final invoice', 'Préfixe — Facture proforma': 'Prefix — Proforma invoice',
+  'Questions fréquentes': 'Frequently asked questions', 'Rapport de TVA': 'VAT report', 'Registre des dépenses': 'Expense register', 'Relevé de compte': 'Account statement', 'Relance (à imprimer)': 'Reminder (to print)', 'Relancer à partir de (jours de retard)': 'Send reminders after (days overdue)', 'Remise globale': 'Overall discount', 'Remise sur tout le document': 'Discount on the whole document',
+  'Prestige doré': 'Prestige gold', 'Noir et blanc': 'Black and white', 'Pointillé': 'Dotted', 'Logo à droite': 'Logo on the right', 'Logo à gauche, titre à droite': 'Logo on the left, title on the right', 'Auto-compléter': 'Autocomplete', 'Cliquer pour fermer': 'Click to close', 'Ouvrir le menu': 'Open menu',
+  'Enregistrer ce client dans mes contacts': 'Save this customer to my contacts', 'Choisissez ou saisissez le client.': 'Choose or enter the customer.', 'Ajoutez vos lignes : produit ou service, quantité, prix.': 'Add your lines: product or service, quantity, price.', 'Date de commande': 'Order date', 'Date de prestation': 'Service date', "Date d'échéance ou de validité": 'Due or validity date', 'Dénomination sociale (si différente du nom commercial)': 'Legal name (if different from trade name)',
+  'Centre des impôts de rattachement': 'Tax office', 'Adresse du compte': 'Account address', 'Gratuit — toutes les fonctions sont incluses': 'Free — all features included', 'J\'ai un code de parrainage': 'I have a referral code', "J'ai un code de parrainage": 'I have a referral code', "Indiquez votre adresse e-mail et choisissez un mot de passe.": 'Enter your e-mail address and choose a password.',
+  'Descendre la ligne 1': 'Move line 1 down', 'Monter la ligne 1': 'Move line 1 up', 'Supprimer la ligne 1': 'Delete line 1', 'Sélectionner Produit': 'Select Product', 'Remise sur tout le document, mémo privé, menu d\'état.': 'Overall discount, private memo, status menu.',
+  'Fournitures de bureau': 'Office supplies', 'Achats de marchandises': 'Purchase of goods', 'Entretien et réparations': 'Maintenance and repairs', 'Frais bancaires et Mobile Money': 'Bank and Mobile Money fees', 'Impôts et taxes': 'Taxes and duties', 'Marketing et publicité': 'Marketing and advertising', 'Matériel et équipement': 'Equipment', 'Salaires et charges': 'Salaries and payroll',
+  'Transport et déplacements': 'Transport and travel', 'Téléphone et internet': 'Phone and internet', 'Électricité et eau': 'Electricity and water', 'Carburant': 'Fuel', 'Loyer': 'Rent',
+  'Plus de 90 jours': 'Over 90 days', "L'année dernière": 'Last year', 'Le mois dernier': 'Last month', 'Le trimestre dernier': 'Last quarter', 'Dans 15 à 30 jours': 'In 15 to 30 days', 'à venir': 'upcoming', 'jamais imprimés': 'never printed', 'Pas d\'année précédente': 'No previous year', "Pas d'année précédente": 'No previous year',
+  'Afrique du Sud': 'South Africa', 'Algérie': 'Algeria', 'Bénin': 'Benin', "Côte d'Ivoire": 'Ivory Coast', 'Égypte': 'Egypt', 'Éthiopie': 'Ethiopia', 'Guinée': 'Guinea', 'Guinée équatoriale': 'Equatorial Guinea', 'Guinée-Bissau': 'Guinea-Bissau', 'Libéria': 'Liberia', 'Sénégal': 'Senegal', 'Soudan du Sud': 'South Sudan', 'Île Maurice': 'Mauritius', 'Cap-Vert': 'Cape Verde', 'Centrafrique': 'Central African Republic',
+  'Congo (Brazzaville)': 'Congo (Brazzaville)', 'Cameroun': 'Cameroon', 'Gabon': 'Gabon', 'Maroc': 'Morocco', 'Tunisie': 'Tunisia', 'Mauritanie': 'Mauritania', 'Tchad': 'Chad', 'Togo': 'Togo', 'Mali': 'Mali', 'Niger': 'Niger', 'Ghana': 'Ghana', 'Nigeria': 'Nigeria', 'Kenya': 'Kenya', 'Tanzanie': 'Tanzania', 'Ouganda': 'Uganda', 'Rwanda': 'Rwanda', 'Madagascar': 'Madagascar', 'Sierra Leone': 'Sierra Leone', 'Gambie': 'Gambia', 'Libye': 'Libya', 'Soudan': 'Sudan', 'Érythrée': 'Eritrea',
+  'Ventes nettes des avoirs (milliers de FCFA)': 'Sales net of credit notes (thousands of FCFA)', 'Résultat (ventes HT − dépenses HT)': 'Result (sales excl. VAT − expenses excl. VAT)', 'Ventes ': 'Sales', 'Mois en cours': 'Current month', 'Meilleur mois': 'Best month',
+  'Générer automatiquement une facture chaque mois, trimestre ou année.': 'Automatically generate an invoice every month, quarter or year.', 'Idéal pour un abonnement, un loyer ou un contrat de maintenance.': 'Ideal for a subscription, rent or maintenance contract.', 'Gérer plusieurs entreprises avec la même connexion.': 'Manage several companies with the same login.',
+  'Joindre une photo ou un PDF à un document.': 'Attach a photo or PDF to a document.', 'Installer l\'application et travailler sans connexion.': 'Install the app and work offline.', "Installer l'application et travailler sans connexion.": 'Install the app and work offline.', 'Inviter des collaborateurs avec un rôle (serveur uniquement).': 'Invite team members with a role (server only).',
+  'Fiches contact, import CSV, relevé de compte.': 'Contact records, CSV import, account statement.', 'Journal, grand livre, balance, résultat et bilan simplifié.': 'Journal, ledger, trial balance, income statement and simplified balance sheet.', 'Rapport de chiffre d\'affaires : graphique mensuel et tableau.': 'Revenue report: monthly chart and table.',
+  'Produits et services : prix, unité, quantités vendues et stock.': 'Products and services: price, unit, quantities sold and stock.', 'Produits, services et stock': 'Products, services and stock', 'Suivi des clients': 'Customer follow-up', 'Suivi des impayés et relevés de compte': 'Unpaid invoice and account statement follow-up',
+  'Preuve qu\'un paiement a été reçu (tampon PAYÉ).': 'Proof that a payment was received (PAID stamp).', "Preuve qu'un paiement a été reçu (tampon PAYÉ).": 'Proof that a payment was received (PAID stamp).', 'Plus de 18 modèles de facture': 'More than 18 invoice templates', 'Plusieurs boutiques ou agences, plusieurs lieux de stockage.': 'Several shops or branches, several storage locations.',
+  'Impayés et relances : les factures échues à relancer.': 'Unpaid invoices and reminders: overdue invoices to chase.', 'Rapport de TVA et échéancier': 'VAT report and payment schedule', 'TVA à reverser, et ce que vous allez encaisser.': 'VAT to pay, and what you are going to collect.', 'Numérotation des documents : préfixes et format du numéro.': 'Document numbering: prefixes and number format.',
+  'Préfixes, format du numéro et valeurs par défaut.': 'Prefixes, number format and defaults.', 'Résultats de la recherche : documents, contacts, produits et dépenses.': 'Search results: documents, contacts, products and expenses.', 'Sauvegarde : télécharger ou restaurer une copie de vos données.': 'Backup: download or restore a copy of your data.', 'Recherche, filtres de période et actions groupées sur les listes.': 'Search, period filters and bulk actions on lists.',
+  'Barre de couleur à gauche, titre léger': 'Colour bar on the left, light title', 'Blocs et tableau bordés': 'Bordered blocks and table', 'Cartes arrondies et teintes de la couleur choisie': 'Rounded cards in tints of the chosen colour', 'Colonne grise pour les totaux, tons neutres': 'Grey column for totals, neutral tones', 'En-tête inversé': 'Reversed header', 'En-tête sombre, filets dorés': 'Dark header, gold rules', 'En-tête sur fond de couleur': 'Header on a coloured background',
+  'Grand titre, filet épais et bande en pied de page': 'Large title, thick rule and footer band', 'Sans couleur, idéal à photocopier': 'No colour, ideal for photocopying', 'Sobre, serif, filets dorés': 'Plain, serif, gold rules', 'Séparateurs en pointillés, style carnet': 'Dotted separators, notebook style', 'Texte resserré pour les longues listes': 'Tighter text for long lists', 'Titre et dates dans un cadre, tableau quadrillé': 'Title and dates in a frame, gridded table',
+  'Titre souligné, cadres dorés, visas propres à chaque type': 'Underlined title, gold frames, signatures specific to each type', 'Titres à empattements, centré': 'Serif titles, centred', 'Tons neutres, en-têtes gris': 'Neutral tones, grey headers', 'Épuré : filets fins, beaucoup d\'air': 'Clean: thin rules, lots of space', "Épuré : filets fins, beaucoup d'air": 'Clean: thin rules, lots of space', 'Étiquette de couleur pour le type et le numéro': 'Colour tag for type and number',
+  'Avec le serveur, chaque société a sa propre équipe de collaborateurs.': 'With the server, each company has its own team.', 'Adresse indicative : elle sert d\'identifiant à votre compte.': 'Indicative address: it is your account identifier.', "Adresse indicative : elle sert d'identifiant à votre compte.": 'Indicative address: it is your account identifier.', 'Aucune TVA collectée': 'No VAT collected',
+  'Tout sauf le compte lui-même : paramètres, équipe, données.': 'Everything except the account itself: settings, team, data.', 'Tout, y compris le mot de passe du compte et sa suppression.': 'Everything, including the account password and its deletion.', 'Consulte tout (documents, rapports, comptabilité) et gère les dépenses. Ne modifie ni factures ni clients.': 'Views everything (documents, reports, accounting) and manages expenses. Does not edit invoices or customers.',
+  'Crée, modifie et envoie documents, contacts, produits et dépenses. Pas de paramètres.': 'Creates, edits and sends documents, contacts, products and expenses. No settings.', 'Nom(s) à inviter (à séparer par une virgule)': 'Name(s) to invite (separate with commas)', 'Communiquez à chaque personne son code PIN': 'Give each person their PIN code',
+  'Profil comptable : vous consultez tout et vous gérez les dépenses ; les factures et les clients sont en lecture seule.': 'Accountant profile: you can view everything and manage expenses; invoices and customers are read-only.', 'Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.': 'Read-only access: you can view everything but not edit.',
+});
+
+// Textes qui contiennent un nombre, une date ou un montant : [expression, remplacement]
+(function () {
+  const MO = { janvier: 'January', février: 'February', mars: 'March', avril: 'April', mai: 'May', juin: 'June', juillet: 'July', août: 'August', septembre: 'September', octobre: 'October', novembre: 'November', décembre: 'December' };
+  const mo = s => MO[s] || s;
+  window.NF_EN_RE = [
+    [/^([a-zéû]+) : ventes (.+) · dépenses (.+)$/, m => mo(m[1]) + ': sales ' + m[2] + ' · expenses ' + m[3]],
+    [/^([a-zéû]+) — revenus (.+), dépenses (.+)$/, m => mo(m[1]) + ' — income ' + m[2] + ', expenses ' + m[3]],
+    [/^([a-zéû]+) : (.+)$/, m => MO[m[1]] ? MO[m[1]] + ': ' + m[2] : null],
+    [/^Vue d'ensemble (\d{4})$/, m => 'Overview ' + m[1]], [/^Total (\d{4})$/, m => 'Total ' + m[1]],
+    [/^Aucune vente en (\d{4})$/, m => 'No sales in ' + m[1]], [/^Aucune TVA collectée en (\d{4})\.$/, m => 'No VAT collected in ' + m[1] + '.'], [/^Aucune dépense en (\d{4})$/, m => 'No expenses in ' + m[1]],
+    [/^(.+) facturés en (\d{4})$/, m => m[1] + ' invoiced in ' + m[2]], [/^Meilleur mois : ([a-zéû]+) \((.+)\)$/, m => 'Best month: ' + mo(m[1]) + ' (' + m[2] + ')'],
+    [/^À encaisser : (.+)$/, m => 'To collect: ' + m[1]], [/^Résultat (\d{4}) : (.+)$/, m => 'Result ' + m[1] + ': ' + m[2]], [/^TVA à reverser en (\d{4}) : (.+)$/, m => 'VAT to pay in ' + m[1] + ': ' + m[2]],
+    [/^Reste à encaisser : (.+)$/, m => 'Left to collect: ' + m[1]], [/^dont (.+) en retard$/, m => 'of which ' + m[1] + ' overdue'],
+    [/^Client : ([\d,.\s]+) % du chiffre d'affaires (\d{4})$/, m => 'Customer: ' + m[1] + '% of ' + m[2] + ' revenue'],
+    [/^(.+) : ([\d,.\s]+) % du chiffre d'affaires (\d{4})$/, m => m[1] + ': ' + m[2] + '% of ' + m[3] + ' revenue'],
+    [/^Produit le plus vendu en (\d{4}) : (.+)$/, m => 'Best-selling product in ' + m[1] + ': ' + m[2]],
+    [/^(\d+) facture(s?)$/, m => m[1] + ' invoice' + m[2]], [/^(\d+) document(s?)$/, m => m[1] + ' document' + m[2]], [/^(\d+) profils? créés?\.?$/, m => m[1] + ' profile(s) created.'],
+    [/^Bienvenue ! Votre compte « (.+) » est prêt\.$/, m => 'Welcome! Your account "' + m[1] + '" is ready.'],
+    [/^Sélectionner (.+)$/, m => 'Select ' + m[1]], [/^Compte · Chapitre (\d+)$/, m => 'Account · Chapter ' + m[1]], [/^Démarrer · Chapitre (\d+)$/, m => 'Get started · Chapter ' + m[1]],
+    [/^Échéance : (.+)$/, m => 'Due: ' + m[1]], [/^Créé le (.+)$/, m => 'Created on ' + m[1]],
+  ];
+})();
+Object.assign(window.NF_EN, {
+  'Mon entreprise': 'My company', 'Mes options': 'My options', 'Sauvegarde': 'Backup', 'Acompte': 'Down payment', 'Proforma': 'Proforma', 'Préparer un devis': 'Prepare a quote', 'Préparer une facture': 'Prepare an invoice',
+  'Prise en main': 'Getting started', 'Démarrer': 'Get started', 'Suivi des clients': 'Customer follow-up', 'Résultat': 'Result', 'Ventes': 'Sales', 'Règlements': 'Payments', 'Rechercher': 'Search', 'Rechercher…': 'Search…',
+  'Facture proforma ': 'Proforma invoice', 'Solde': 'Balance', 'Bon de commande ': 'Purchase order', 'Reçu ': 'Receipt', 'Tous les revenus ': 'All income', 'Nouvelle société': 'New company', 'Notifications': 'Notifications',
+});
+</script>
+<script>/* Générateur de facture — langue de l'interface (français / anglais).
+   Les textes sont écrits en français dans l'application ; en anglais, ils sont remplacés à l'affichage à l'aide du dictionnaire
+   js/i18n-en.js. Un texte absent du dictionnaire reste en français. La langue d'un document (facture) se règle séparément. */
+(function () {
+  const NF = window.NF, KEY = 'nosfacture:ui-lang';
+  let saved = 'fr'; try { saved = localStorage.getItem(KEY) || 'fr'; } catch (e) { }
+  NF.UI_LANGS = [['fr', 'Français'], ['en', 'English']];
+  NF.uiLang = NF.UI_LANGS.some(l => l[0] === saved) ? saved : 'fr';
+  document.documentElement.lang = NF.uiLang;
+  NF.setUiLang = l => { try { localStorage.setItem(KEY, l); } catch (e) { } location.reload(); };
+  const DICT = { en: window.NF_EN || {} }, D = DICT[NF.uiLang];
+  const SKIP = 'script,style,textarea,.paper,[data-no-i18n],.share-box,svg';
+  const norm = s => s.replace(/\s+/g, ' ');
+  const RE = window.NF_EN_RE || [];
+  const lookup = t => {
+    if (D[t] !== undefined) return D[t];
+    if (t.length > 160 || !/\d|—|:/.test(t)) return null;
+    for (const [re, f] of RE) { const m = t.match(re); if (m) { const r = f(m); if (r) return r; } }
+    return null;
+  };
+
+  const trText = n => {
+    const raw = n.nodeValue; if (!raw || !raw.trim()) return;
+    const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/), v = lookup(norm(m[2]));
+    if (v && v !== m[2]) n.nodeValue = m[1] + v + m[3];
+  };
+  const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
+  const trAttrs = el => ATTRS.forEach(a => { const x = el.getAttribute(a); if (x) { const v = lookup(norm(x.trim())); if (v) el.setAttribute(a, v); } });
+  function run(root) {
+    if (!D || !root) return;
+    if (root.nodeType === 3) { if (!root.parentElement?.closest(SKIP)) trText(root); return; }
+    if (root.nodeType !== 1 || root.closest(SKIP)) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n; if (root.getAttribute) trAttrs(root);
+    while ((n = w.nextNode())) {
+      if (n.nodeType === 3) { if (!n.parentElement.closest(SKIP)) trText(n); }
+      else if (n.matches(SKIP)) { /* parcouru mais ignoré : les enfants sont filtrés par closest */ }
+      else trAttrs(n);
+    }
+  }
+
+  // Sélecteur de langue : pied de page de l'application, ou bas des pages de connexion
+  function switcher() {
+    if (document.getElementById('ui-lang')) return;
+    const host = document.querySelector('.footer') || document.querySelector('.auth');
+    if (!host) return;
+    const box = document.createElement('div'); box.className = 'langsw' + (host.classList.contains('footer') ? ' in-footer' : '');
+    box.setAttribute('data-no-i18n', '');
+    box.innerHTML = '<span aria-hidden="true">🌐</span><select id="ui-lang" aria-label="Langue / Language">' + NF.UI_LANGS.map(l => '<option value="' + l[0] + '"' + (l[0] === NF.uiLang ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select>';
+    host.appendChild(box);
+    box.querySelector('select').addEventListener('change', e => NF.setUiLang(e.target.value));
+  }
+
+  let queue = new Set(), pending = false;
+  const obs = new MutationObserver(ms => {
+    ms.forEach(m => { if (m.type === 'characterData') queue.add(m.target); else m.addedNodes.forEach(n => queue.add(n)); });
+    if (!pending) { pending = true; requestAnimationFrame(flush); }
+  });
+  function flush() {
+    pending = false; obs.disconnect();
+    const q = [...queue]; queue = new Set();
+    q.forEach(run); switcher();
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  function start() { run(document.body); switcher(); obs.observe(document.body, { childList: true, subtree: true, characterData: true }); }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
+</script>
 <script>/* Générateur de facture — routeur et démarrage */
 {
   const NF = window.NF;
@@ -6593,7 +6861,7 @@ window.NF = window.NF || {};
   };
   NF.render = function (html, active, opts = {}) {
     const r = freshRoot();
-    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : '';
+    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : NF.state && NF.role() === 'accountant' ? '<div class="ro-banner" role="status">Profil comptable : vous consultez tout et vous gérez les dépenses ; les factures et les clients sont en lecture seule.</div>' : '';
     r.innerHTML = NF.navbar(active) + ro + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
     NF.bindNavbar(r);
     afterRender();

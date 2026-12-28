@@ -16,7 +16,7 @@
   };
   NF.render = function (html, active, opts = {}) {
     const r = freshRoot();
-    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : '';
+    const ro = NF.state && NF.role() === 'viewer' ? '<div class="ro-banner" role="status">Accès en lecture seule : vous pouvez tout consulter, mais pas modifier.</div>' : NF.state && NF.role() === 'accountant' ? '<div class="ro-banner" role="status">Profil comptable : vous consultez tout et vous gérez les dépenses ; les factures et les clients sont en lecture seule.</div>' : '';
     r.innerHTML = NF.navbar(active) + ro + '<main id="main">' + (opts.noWrap ? html : '<div class="wrap">' + html + '</div>') + '</main>' + (opts.noFooter ? '' : NF.footer());
     NF.bindNavbar(r);
     afterRender();

@@ -67,7 +67,7 @@ const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(s);
 const rootOf = a => (a.parent_id && q.accById.get(a.parent_id)) || a;
 const publicAccount = (a, member) => ({ id: a.id, email: rootOf(a).email, parentId: a.parent_id || null, name: a.name, referral: a.referral, createdAt: a.created_at,
   role: member ? member.role : 'owner', ...(member ? { memberId: member.id, memberName: member.name, memberEmail: member.email } : {}) });
-const ROLES = ['admin', 'editor', 'viewer'];
+const ROLES = ['admin', 'accountant', 'editor', 'viewer'];
 const emailUsed = email => !!(q.accByEmail.get(email) || q.memByEmail.get(email));
 
 // Limitation des tentatives (mémoire du processus)
@@ -131,6 +131,7 @@ const needRole = (req, ...roles) => {
   return s;
 };
 const WRITERS = ['owner', 'admin', 'editor'], ADMINS = ['owner', 'admin'];
+const writersFor = col => col === 'expenses' ? [...WRITERS, 'accountant'] : WRITERS;   // le comptable gère les dépenses
 
 const routes = [];
 const route = (method, pattern, fn) => routes.push([method, new RegExp('^' + pattern + '$'), fn]);
@@ -234,24 +235,24 @@ const putRecord = (accountId, col, obj) => {
   q.recPut.run(accountId, col, obj.id, JSON.stringify(obj), Date.now());
 };
 route('PUT', '/api/c/([a-z]+)/([A-Za-z0-9_-]+)', async (req, res, m) => {
-  const { account } = needRole(req, ...WRITERS);
+  const { account } = needRole(req, ...writersFor(m[1]));
   const b = await readBody(req, 3.2e6);
   if (b.id !== m[2]) throw new HttpError(400, 'bad_record', 'Identifiant incohérent.');
   putRecord(account.id, m[1], b); return { ok: true };
 });
 route('POST', '/api/c/([a-z]+)', async (req, res, m) => {       // écriture groupée
-  const { account } = needRole(req, ...WRITERS);
+  const { account } = needRole(req, ...writersFor(m[1]));
   const b = await readBody(req, 8e6);
   if (!Array.isArray(b.items) || b.items.length > 2000) throw new HttpError(400, 'bad_batch');
   tx(() => b.items.forEach(o => putRecord(account.id, m[1], o))); return { ok: true };
 });
 route('DELETE', '/api/c/([a-z]+)/([A-Za-z0-9_-]+)', async (req, res, m) => {
-  const { account } = needRole(req, ...WRITERS);
+  const { account } = needRole(req, ...writersFor(m[1]));
   if (!COLLECTIONS.includes(m[1])) throw new HttpError(404, 'bad_collection');
   q.recDel.run(account.id, m[1], m[2]); return { ok: true };
 });
 route('POST', '/api/c/([a-z]+)/delete', async (req, res, m) => {
-  const { account } = needRole(req, ...WRITERS);
+  const { account } = needRole(req, ...writersFor(m[1]));
   const b = await readBody(req, 1e6);
   if (!COLLECTIONS.includes(m[1]) || !Array.isArray(b.ids)) throw new HttpError(400, 'bad_batch');
   tx(() => b.ids.filter(validId).forEach(id => q.recDel.run(account.id, m[1], id))); return { ok: true };
