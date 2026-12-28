@@ -38,7 +38,7 @@
       '<div class="stack-gap">' +
       users.map(u => '<button type="button" class="btn" style="width:100%;justify-content:space-between;margin-bottom:8px" data-pf="' + u.id + '"><strong>' + esc(u.name) + '</strong><span class="badge">' + esc(NF.ROLE_LABELS[u.role]) + '</span></button>').join('') +
       '<button type="button" class="btn pri" style="width:100%;justify-content:space-between" data-pf="owner"><strong>Propriétaire</strong><span class="badge">Mot de passe du compte</span></button></div>' +
-      '<form id="pf-form" hidden novalidate style="margin-top:14px"><div class="field"><label for="pf-code" id="pf-label">Code PIN</label><input id="pf-code" type="password" inputmode="numeric" autocomplete="off"></div><p class="err" id="pf-err" role="alert"></p>' +
+      '<form id="pf-form" hidden novalidate style="margin-top:14px"><div class="field"><label for="pf-code" id="pf-label">Mot de passe</label><input id="pf-code" type="password" autocomplete="off"></div><p class="err" id="pf-err" role="alert"></p>' +
       '<div class="toolbar"><button class="btn pri" type="submit">Ouvrir</button><button type="button" class="btn" id="pf-back">Retour</button></div></form>' +
       '</div><div class="auth-foot"><button type="button" class="linklike" id="pf-logout">Se déconnecter</button></div></div></div>');
     let who = null;
@@ -46,7 +46,7 @@
       const b = e.target.closest('[data-pf]');
       if (b) {
         who = b.dataset.pf; $('#pf-form').hidden = false; $('#pf-err').textContent = ''; $('#pf-code').value = '';
-        $('#pf-label').textContent = who === 'owner' ? 'Mot de passe du compte' : 'Code PIN de ' + users.find(u => u.id === who).name;
+        $('#pf-label').textContent = who === 'owner' ? 'Mot de passe du compte' : 'Mot de passe de ' + users.find(u => u.id === who).name;
         $('#pf-code').type = 'password'; $('#pf-code').inputMode = who === 'owner' ? 'text' : 'numeric'; $('#pf-code').focus(); return;
       }
       if (e.target.closest('#pf-back')) { who = null; $('#pf-form').hidden = true; }
@@ -59,7 +59,7 @@
       let okc = false, p;
       if (who === 'owner') { okc = await NF.auth.check(NF.state.account, code).catch(() => false); p = { id: 'owner', role: 'owner', name: 'Propriétaire' }; }
       else { const u = users.find(x => x.id === who); okc = (await NF.pinHash(code, u.salt)) === u.hash; p = { id: u.id, role: u.role, name: u.name }; }
-      if (!okc) { fail(who); return er(who === 'owner' ? 'Mot de passe incorrect.' : 'Code PIN incorrect.'); }
+      if (!okc) { fail(who); return er('Mot de passe incorrect.'); }
       NF.setProfile(p); location.hash = '#tableau-de-bord'; NF.route();
     });
   };
@@ -74,46 +74,34 @@
   NF.localTeamHtml = function () {
     const owner = NF.can('owner'), users = NF.localUsers();
     return '<div class="card"><div class="card-head"><h2>Profils sur cet appareil</h2>' + (owner ? '<button class="btn pri" id="lu-invite">' + icon('plus') + 'Inviter</button>' : '') + '</div>' +
-      '<p class="muted small" style="margin-top:0">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
       (users.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ROLE_OPTS(true).map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + esc(NF.ROLE_LABELS[r]) + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' +
-        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Code PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
-        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' + rolesCard();
+        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Mot de passe</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>';
   };
   const genPin = () => String(Math.floor(1000 + Math.random() * 9000));
   // Fenêtre « Inviter » : un ou plusieurs noms, un rôle ; un code PIN est généré pour chacun
   NF.inviteLocal = function (save) {
     NF.modal({
-      title: 'Inviter', size: 'lg',
-      body: '<form id="inv-form" novalidate>' +
-        NF.textarea('inv-names', 'Nom(s) à inviter (à séparer par une virgule)', '', { rows: 2, ph: 'Ex. : Awa Koné, Ibrahim Traoré' }) +
+      title: 'Inviter',
+      body: '<form id="inv-form" novalidate>' + NF.input('inv-email', 'E-mail', '', { type: 'email', req: true, attrs: 'autocomplete="off"' }) +
+        NF.input('inv-pass', 'Mot de passe', '', { type: 'text', req: true, attrs: 'autocomplete="off"' }) +
         NF.select('inv-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ['admin', NF.ROLE_LABELS.admin]], 'editor') +
-        '<p class="muted small" id="inv-info" style="margin-top:6px"></p><p class="err" id="inv-err" role="alert"></p></form><div id="inv-out"></div>',
-      foot: '<button class="btn" data-close>Fermer</button><button class="btn pri" id="inv-ok">Créer les profils</button>',
+        '<p class="err" id="inv-err" role="alert"></p></form>',
+      foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="inv-ok">Inviter</button>',
       onOpen: el => {
-        const info = () => { el.querySelector('#inv-info').textContent = NF.ROLE_INFO[el.querySelector('#inv-role').value] || ''; };
-        el.querySelector('#inv-role').addEventListener('change', info); info();
         const go = async () => {
           const er = m => { el.querySelector('#inv-err').textContent = m; };
-          const names = el.querySelector('#inv-names').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean), role = el.querySelector('#inv-role').value;
-          if (!names.length) return er('Indiquez au moins un nom.');
-          const seen = new Set(NF.localUsers().map(u => u.name.toLowerCase())), made = [];
-          for (const n of names) {
-            if (seen.has(n.toLowerCase())) return er('« ' + n + ' » existe déjà.');
-            seen.add(n.toLowerCase());
-            const pin = genPin(), salt = NF.makeSalt(); made.push({ id: NF.uid(), name: n, role, salt, hash: await NF.pinHash(pin, salt), pin });
-          }
-          er('');
-          await save(l => made.forEach(m => l.push({ id: m.id, name: m.name, role: m.role, salt: m.salt, hash: m.hash })), true);
-          const txt = made.map(m => m.name + ' : code PIN ' + m.pin).join('\n');
-          el.querySelector('#inv-form').hidden = true; el.querySelector('#inv-ok').hidden = true;
-          el.querySelector('#inv-out').innerHTML = '<p><strong>' + made.length + ' profil' + (made.length > 1 ? 's créés' : ' créé') + '.</strong> Communiquez à chaque personne son code PIN (il peut être changé ensuite) :</p><div class="share-box">' + esc(txt) + '</div>' +
-            '<p><button class="btn" id="inv-copy">' + icon('copy') + 'Copier</button> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Générateur de facture — vos accès :\n' + txt) + '">' + icon('chat') + 'WhatsApp</a></p>';
-          el.querySelector('#inv-copy').addEventListener('click', () => NF.copyText(txt));
+          const email = el.querySelector('#inv-email').value.trim(), pass = el.querySelector('#inv-pass').value, role = el.querySelector('#inv-role').value;
+          if (!NF.validEmail(email)) return er("L'adresse e-mail n'est pas valide.");
+          if (pass.length < 4) return er('Le mot de passe doit contenir au moins 4 caractères.');
+          if (NF.localUsers().some(u => u.name.toLowerCase() === email.toLowerCase())) return er('Cette adresse existe déjà.');
+          const salt = NF.makeSalt(), hash = await NF.pinHash(pass, salt);
+          await save(l => l.push({ id: NF.uid(), name: email, role, salt, hash }), true);
+          NF.closeModal(); NF.toast('Collaborateur ajouté.', 'ok'); NF.route();
         };
         el.querySelector('#inv-ok').addEventListener('click', go);
         el.querySelector('#inv-form').addEventListener('submit', e => { e.preventDefault(); go(); });
-      },
-      onClose: () => NF.route()
+      }
     });
   };
   NF.localTeamBind = function () {
@@ -124,14 +112,14 @@
       const rm = e.target.closest('[data-lu-rm]'), pin = e.target.closest('[data-lu-pin]');
       if (rm) { if (await NF.confirm('Retirer ce profil', 'Cette personne ne pourra plus ouvrir la société ; ses documents restent.', { ok: 'Retirer', danger: true })) await save(l => { l.splice(l.findIndex(u => u.id === rm.dataset.luRm), 1); }); }
       if (pin) {
-        NF.modal({ title: 'Nouveau code PIN', body: '<form id="np-form" novalidate>' + NF.input('np-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) + '<p class="err" id="np-err" role="alert"></p></form>',
+        NF.modal({ title: 'Nouveau mot de passe', body: '<form id="np-form" novalidate>' + NF.input('np-pin', 'Nouveau mot de passe', '', { attrs: ' autocomplete="off"' }) + '<p class="err" id="np-err" role="alert"></p></form>',
           foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="np-ok">Enregistrer</button>',
           onOpen: el => {
             const go = async () => {
               const v = el.querySelector('#np-pin').value;
-              if (!/^\d{4,8}$/.test(v)) { el.querySelector('#np-err').textContent = 'Le code PIN doit contenir 4 à 8 chiffres.'; return; }
+              if (v.length < 4) { el.querySelector('#np-err').textContent = 'Le mot de passe doit contenir au moins 4 caractères.'; return; }
               const salt = NF.makeSalt(), hash = await NF.pinHash(v, salt);
-              NF.closeModal(); await save(l => { Object.assign(l.find(u => u.id === pin.dataset.luPin), { salt, hash }); }); NF.toast('Code PIN modifié.', 'ok');
+              NF.closeModal(); await save(l => { Object.assign(l.find(u => u.id === pin.dataset.luPin), { salt, hash }); }); NF.toast('Mot de passe modifié.', 'ok');
             };
             el.querySelector('#np-ok').addEventListener('click', go); el.querySelector('#np-form').addEventListener('submit', e => { e.preventDefault(); go(); });
           } });

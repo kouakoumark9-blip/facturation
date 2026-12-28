@@ -4,14 +4,15 @@
 (function () {
   const NF = window.NF, KEY = 'nosfacture:ui-lang';
   let saved = 'fr'; try { saved = localStorage.getItem(KEY) || 'fr'; } catch (e) { }
-  NF.UI_LANGS = [['fr', 'Français'], ['en', 'English']];
+  NF.UI_LANGS = [['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['ar', 'العربية']];
   NF.uiLang = NF.UI_LANGS.some(l => l[0] === saved) ? saved : 'fr';
   document.documentElement.lang = NF.uiLang;
+  if (NF.uiLang === 'ar') document.documentElement.dir = 'rtl';
   NF.setUiLang = l => { try { localStorage.setItem(KEY, l); } catch (e) { } location.reload(); };
-  const DICT = { en: window.NF_EN || {} }, D = DICT[NF.uiLang];
+  const DICT = { en: window.NF_EN || {}, ...(window.NF_UI || {}) }, D = DICT[NF.uiLang];
   const SKIP = 'script,style,textarea,.paper,[data-no-i18n],.share-box,svg';
   const norm = s => s.replace(/\s+/g, ' ');
-  const RE = window.NF_EN_RE || [];
+  const RE = NF.uiLang === 'en' ? (window.NF_EN_RE || []) : [];
   const lookup = t => {
     if (D[t] !== undefined) return D[t];
     if (t.length > 160 || !/\d|—|:/.test(t)) return null;

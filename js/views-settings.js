@@ -189,7 +189,7 @@
         body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
       } else {
         const owner = NF.can('owner');
-        body = '<div class="card"><div class="card-head"><h2>Collaborateurs</h2><button class="btn pri" id="team-invite">' + icon('plus') + 'Inviter</button></div><div id="team-list" class="muted">Chargement…</div></div>' + NF.rolesCard();
+        body = '<div class="card"><div class="card-head"><h2>Collaborateurs</h2><button class="btn pri" id="team-invite">' + icon('plus') + 'Inviter</button></div><div id="team-list" class="muted">Chargement…</div></div>';
       }
     }
 
@@ -298,21 +298,18 @@
       const load = async () => { try { members = await NF.backend.members.list(); draw(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger l\'équipe.'; } };
       load();
       $('#team-invite').addEventListener('click', () => NF.modal({
-        title: 'Inviter un collaborateur', size: 'lg',
-        body: '<form id="team-form" novalidate><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
-          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
-          NF.select('t-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ...(owner ? [['admin', NF.ROLE_LABELS.admin]] : [])], 'editor') + '</div>' +
-          '<p class="muted small" id="t-info" style="margin-top:6px"></p><p class="err" id="team-err" role="alert"></p><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>',
+        title: 'Inviter',
+        body: '<form id="team-form" novalidate>' + NF.input('t-email', 'E-mail', '', { type: 'email', req: true }) +
+          NF.input('t-pass', 'Mot de passe', '', { type: 'text', req: true, attrs: 'autocomplete="off"' }) +
+          NF.select('t-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ...(owner ? [['admin', NF.ROLE_LABELS.admin]] : [])], 'editor') +
+          '<p class="err" id="team-err" role="alert"></p></form>',
         foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="t-ok">Inviter</button>',
         onOpen: el => {
-          const info = () => { el.querySelector('#t-info').textContent = NF.ROLE_INFO[el.querySelector('#t-role').value] || ''; };
-          el.querySelector('#t-role').addEventListener('change', info); info();
           const go = async () => {
             const v = NF.formValues(el.querySelector('#team-form')), er = m => { el.querySelector('#team-err').textContent = m; };
-            if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
             if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
             if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
-            try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
+            try { await NF.backend.members.add({ name: v['t-email'].trim().split('@')[0], email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
             NF.closeModal(); NF.toast('Collaborateur ajouté.', 'ok'); load();
           };
           el.querySelector('#t-ok').addEventListener('click', go); el.querySelector('#team-form').addEventListener('submit', e => { e.preventDefault(); go(); });

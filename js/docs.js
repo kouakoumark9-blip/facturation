@@ -295,7 +295,7 @@
   ];
 
   // Facture en anglais : libellés fixes du document (le contenu saisi n'est jamais traduit)
-  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English']];
+  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['ar', 'العربية']];
   const EN = {
     'Facture': 'Invoice', 'Devis': 'Quote', 'Facture proforma': 'Proforma invoice', 'Bon de commande': 'Purchase order', "Facture d'acompte": 'Down payment invoice',
     'Facture de solde': 'Final invoice', "Facture d'avoir": 'Credit note', 'Bon de livraison': 'Delivery note', "Bon d'intervention": 'Service report', 'Reçu de paiement': 'Payment receipt',
@@ -317,9 +317,13 @@
     'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
   };
   const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
+  Object.assign(EN, { '#avoir': 'Credit note', '#recu': 'Payment receipt', ' HT': ' excl. VAT', ' sur ': ' on ', ' n° ': ' no. ', ' du ': ' of ' });
+  const DT = { en: EN, ...(window.NF_DOC_TR || {}) };
+  NF.docLang = doc => (doc && DT[doc.lang]) ? doc.lang : 'fr';
   // Traduction d'un libellé fixe selon la langue du document (tickets, e-mails)
-  NF.docTr = (doc, x) => (doc && doc.lang === 'en' && EN[x]) || x;
-  NF.typeLabel = doc => { const T = NF.TYPES[doc.type]; return doc.lang === 'en' ? (ENT[doc.type] || EN[T.label] || T.label) : T.label; };
+  NF.docTr = (doc, x) => { const t = DT[NF.docLang(doc)]; return (t && t[x]) || x; };
+  NF.typeLabel = doc => { const T = NF.TYPES[doc.type], t = DT[NF.docLang(doc)]; return t ? (t['#' + doc.type] || t[T.label] || T.label) : T.label; };
+  const typeTitle = (doc, T) => { const t = DT[NF.docLang(doc)]; return t ? (t['#' + doc.type] || t[T.title] || T.title) : T.title; };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -329,7 +333,7 @@
     avoir: [['Visa émetteur'], ['Accusé client', OK]], solde: [['Visa émetteur'], ['Visa client', OK]], acompte: [['Visa émetteur'], ['Visa client', OK]] };
   NF.renderPaper = function (doc, opts = {}) {
     const s = { ...NF.state.settings, ...(opts.settings || {}) }, T = NF.TYPES[doc.type];
-    const en = doc.lang === 'en', L = x => (en && EN[x]) || x;
+    const lg = NF.docLang(doc), en = lg !== 'fr', L = x => NF.docTr(doc, x);
     const co = NF.docSeller(doc, s);
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
@@ -365,7 +369,7 @@
     (doc.items || []).forEach(l => {
       if (l.kind === 'break') { segs.push([]); return; }
       if (l.kind === 'text') { if (String(l.text || '').trim()) segs[segs.length - 1].push('<tr class="tx"><td colspan="' + cols + '">' + esc(l.text) + '</td></tr>'); return; }
-      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? (en ? ' excl. VAT' : ' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
+      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? L(' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
       if (!(l.name || l.desc || NF.toNum(l.price))) return;
       const lc = NF.lineCalc(l, vatOn);
       if (l.acompteOf) { linked.push({ label: l.name, amount: lc.ht }); return; }
@@ -386,7 +390,7 @@
     const tot = showPrices ? '<table class="p-tot">' +
       (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + (t.gdType === 'pct' ? ' ' + NF.pct(t.gd) : '') + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
       (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
-      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
+      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? L(' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
       (doc.type === 'recu' ? '<tr class="rest"><td>' + L('Montant payé') + '</td><td>' + m(t.ttc) + '</td></tr>' : '') +
       (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + L(doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>' + L('Reste à payer') + '</td><td>' + m(t.rest) + '</td></tr>' : '') +
@@ -407,14 +411,14 @@
     const legal = s.footer || [co.name, co.legalForm, co.capital && L('au capital de ') + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
     const coName = co.name || NF.state.account.name;
 
-    return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
+    return '<article class="paper t-' + esc(tpl) + '"' + (lg === 'ar' ? ' dir="rtl"' : '') + ' style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
-      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
+      '<div class="p-title"><h2>' + esc(typeTitle(doc, T)) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
       (KIND[doc.type] ? '<div class="p-kind t-' + doc.type + '">' + esc(L(doc.type === 'avoir' && src ? 'Avoir sur la facture n° ' : KIND[doc.type]) + (doc.type === 'avoir' && src ? src.number : '')) + '</div>' : '') + '</div></div>' +
       '<div class="p-parties"><div class="p-box"><h4>' + L(PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
       '<div class="p-box client"><h4>' + L(PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
       (doc.subject ? '<p class="p-subject"><strong>' + L('Objet :') + '</strong> ' + esc(doc.subject) + '</p>' : '') +
-      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(en ? (ENT[src.type] || EN[NF.TYPES[src.type].label] || NF.TYPES[src.type].label) : NF.TYPES[src.type].label) + (en ? ' no. ' : ' n° ') + esc(src.number) + (en ? ' of ' : ' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
+      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(NF.typeLabel({ type: src.type, lang: doc.lang })) + L(' n° ') + esc(src.number) + L(' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
       curNote + linesHtml + linkedHtml +
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
       (doc.reverseCharge ? '<p class="p-rc"><strong>' + L('Autoliquidation') + '</strong>' + L(' : la taxe est due par le preneur.') + '</p>' : '') +
@@ -522,6 +526,16 @@
       moyens_paiement: ways.length ? ' (' + ways.join(en ? ' or ' : ' ou ') + ')' : '',
       entreprise: co.name || NF.state.account.name, telephone: co.phone || '',
     };
+    const MX = (window.NF_DOC_MAIL || {})[NF.docLang(doc)];
+    if (MX) {
+      let e2 = '';
+      if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) e2 = MX.due + NF.fdate(doc.dueDate) + '.';
+      else if (doc.type === 'commande' && doc.dueDate) e2 = MX.deliv + NF.fdate(doc.dueDate) + '.';
+      else if (T.group === 'quote' && doc.dueDate) e2 = MX.valid + NF.fdate(doc.dueDate) + '.';
+      map.echeance_phrase = e2;
+      map.retard_phrase = late > 0 ? MX.late(NF.fdate(doc.dueDate), late) : doc.dueDate ? MX.soon(NF.fdate(doc.dueDate)) : '';
+      map.moyens_paiement = ''; map.document = NF.typeLabel(doc).toLowerCase() + ' ' + MX.art + ' ' + doc.number;
+    }
     return String(tpl || '').replace(/\{([a-z_]+)\}/g, (m, k) => k in map ? map[k] : m)
       .replace(/Bonjour ,/g, 'Bonjour,').replace(/Hello ,/g, 'Hello,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   };
@@ -532,7 +546,7 @@
     remindSubject: 'Reminder: {type} no. {numero} — {entreprise}',
     remindBody: 'Hello {destinataire},\n\nIf we are not mistaken, {document} dated {date} shows an outstanding balance of {reste}{retard_phrase}.\nPlease arrange payment{moyens_paiement}.\nIf payment has already been made, please disregard this message.\n\nKind regards,\n{entreprise}\n{telephone}',
   };
-  const pick = (doc, fr, en) => doc.lang === 'en' ? MAIL_EN[en] : NF.state.settings[fr];
+  const pick = (doc, fr, en) => { const lg = NF.docLang(doc); return lg === 'en' ? MAIL_EN[en] : (window.NF_DOC_MAIL || {})[lg] ? window.NF_DOC_MAIL[lg][en] : NF.state.settings[fr]; };
   NF.shareText = doc => NF.fillTemplate(pick(doc, 'emailBody', 'body'), doc);
   NF.shareSubject = doc => NF.fillTemplate(pick(doc, 'emailSubject', 'subject'), doc);
   NF.remindText = doc => NF.fillTemplate(pick(doc, 'remindBody', 'remindBody'), doc);

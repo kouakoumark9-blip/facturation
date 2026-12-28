@@ -1,5 +1,5 @@
 /* Service worker Générateur de facture : réseau d'abord, copie locale en secours (usage hors ligne). */
-const CACHE = 'nosfacture-v2';
+const CACHE = 'nosfacture-v3';
 // À l'installation : copie de tous les fichiers de l'application pour qu'elle démarre hors connexion dès la première fois
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

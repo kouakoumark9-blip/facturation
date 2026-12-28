@@ -2536,6 +2536,61 @@ window.NF = window.NF || {};
   NF.badge = st => '<span class="badge ' + (st.cls || '') + '">' + esc(st.label) + '</span>';
 }
 </script>
+<script>/* Générateur de facture — langues supplémentaires des DOCUMENTS (espagnol, portugais, arabe).
+   Chaque ligne : [français, espagnol, portugais, arabe]. Le contenu saisi (noms, descriptions) n'est jamais traduit. */
+(function () {
+  const R = [
+    ['Facture', 'Factura', 'Fatura', 'فاتورة'], ['Devis', 'Presupuesto', 'Orçamento', 'عرض سعر'], ['Facture proforma', 'Factura proforma', 'Fatura proforma', 'فاتورة مبدئية'],
+    ['Bon de commande', 'Orden de compra', 'Ordem de compra', 'أمر شراء'], ["Facture d'acompte", 'Factura de anticipo', 'Fatura de adiantamento', 'فاتورة دفعة مقدمة'], ['Facture de solde', 'Factura de saldo', 'Fatura de saldo', 'فاتورة الرصيد'],
+    ["Facture d'avoir", 'Nota de crédito', 'Nota de crédito', 'إشعار دائن'], ['Bon de livraison', 'Albarán de entrega', 'Guia de entrega', 'إشعار تسليم'], ["Bon d'intervention", 'Parte de intervención', 'Relatório de intervenção', 'تقرير تدخل'],
+    ['Reçu de paiement', 'Recibo de pago', 'Recibo de pagamento', 'إيصال دفع'], ['Expéditeur', 'Remitente', 'Remetente', 'المرسل'], ['Destinataire', 'Destinatario', 'Destinatário', 'المستلم'], ['Émetteur', 'Emisor', 'Emitente', 'المُصدر'],
+    ['Fournisseur', 'Proveedor', 'Fornecedor', 'المورّد'], ['Prestataire', 'Prestador de servicios', 'Prestador de serviços', 'مقدّم الخدمة'], ['Client', 'Cliente', 'Cliente', 'العميل'], ['Payeur', 'Pagador', 'Pagador', 'الدافع'],
+    ['Vendeur', 'Vendedor', 'Vendedor', 'البائع'], ['Acheteur', 'Comprador', 'Comprador', 'المشتري'], ['Facturé à', 'Facturar a', 'Faturar a', 'فاتورة إلى'],
+    ['Visa expéditeur', 'Firma del remitente', 'Assinatura do remetente', 'توقيع المرسل'], ['Visa client', 'Firma del cliente', 'Assinatura do cliente', 'توقيع العميل'], ['Visa émetteur', 'Firma del emisor', 'Assinatura do emitente', 'توقيع المُصدر'],
+    ['Acceptation fournisseur', 'Aceptación del proveedor', 'Aceitação do fornecedor', 'موافقة المورّد'], ['Visa technicien', 'Firma del técnico', 'Assinatura do técnico', 'توقيع الفني'], ['Cachet / signature', 'Sello / firma', 'Carimbo / assinatura', 'الختم / التوقيع'],
+    ['Acceptation client', 'Aceptación del cliente', 'Aceitação do cliente', 'موافقة العميل'], ['Accusé client', 'Acuse del cliente', 'Aviso de receção do cliente', 'إقرار العميل'],
+    ['Mention Lu et approuvé', 'Escriba «Leído y aprobado»', 'Escreva «Lido e aprovado»', 'اكتب «قُرئ وتمت الموافقة»'], ['Mention Bon pour accord', 'Escriba «De acuerdo»', 'Escreva «Bom para acordo»', 'اكتب «موافق»'],
+    ['N°', 'N.º', 'N.º', 'رقم'], ['Date', 'Fecha', 'Data', 'التاريخ'], ['Lieu', 'Lugar', 'Local', 'المكان'], ['Date de vente', 'Fecha de venta', 'Data da venda', 'تاريخ البيع'], ['N° de commande', 'N.º de pedido', 'N.º de encomenda', 'رقم الطلب'],
+    ['Contact client', 'Contacto del cliente', 'Contacto do cliente', 'جهة اتصال العميل'], ['Émis par', 'Emitido por', 'Emitido por', 'صادر عن'], ['Livraison prévue', 'Entrega prevista', 'Entrega prevista', 'التسليم المتوقع'],
+    ["Valable jusqu'au", 'Válido hasta', 'Válido até', 'صالح حتى'], ['Livraison', 'Entrega', 'Entrega', 'التسليم'], ['Échéance', 'Vencimiento', 'Vencimento', 'تاريخ الاستحقاق'],
+    ['Réf.', 'Ref.', 'Ref.', 'المرجع'], ['Désignation', 'Descripción', 'Descrição', 'البيان'], ['Quantité', 'Cantidad', 'Quantidade', 'الكمية'], ['Unité', 'Unidad', 'Unidade', 'الوحدة'], ['Qté', 'Cant.', 'Qtd.', 'الكمية'],
+    ['P.U.', 'P. unit.', 'P. unit.', 'سعر الوحدة'], ['Remise', 'Descuento', 'Desconto', 'خصم'], ['TVA', 'IVA', 'IVA', 'ضريبة القيمة المضافة'], ['Total', 'Total', 'Total', 'المجموع'], ['Sous-total', 'Subtotal', 'Subtotal', 'المجموع الفرعي'],
+    ['Aucune ligne', 'Sin líneas', 'Sem linhas', 'لا توجد بنود'], ['Acompte(s) lié(s)', 'Anticipo(s) vinculado(s)', 'Adiantamento(s) associado(s)', 'الدفعات المقدمة المرتبطة'], ['Acompte ', 'Anticipo ', 'Adiantamento ', 'دفعة مقدمة '],
+    ['Total HT', 'Total sin IVA', 'Total sem IVA', 'المجموع بدون ضريبة'], ['Total TTC', 'Total con IVA', 'Total com IVA', 'المجموع شامل الضريبة'], ['Total à déduire', 'Total a deducir', 'Total a deduzir', 'المجموع المراد خصمه'],
+    ['Montant payé', 'Importe pagado', 'Montante pago', 'المبلغ المدفوع'], ['Remboursé', 'Reembolsado', 'Reembolsado', 'المبلغ المسترد'], ['Déjà payé', 'Ya pagado', 'Já pago', 'مدفوع سابقاً'], ['Reste à payer', 'Pendiente de pago', 'Em dívida', 'المتبقي للدفع'],
+    ['Document non contractuel — ne vaut pas facture', 'Documento no contractual — no es una factura', 'Documento não contratual — não é uma fatura', 'مستند غير تعاقدي — ليس فاتورة'],
+    ['Avoir sur la facture n° ', 'Nota de crédito de la factura n.º ', 'Nota de crédito da fatura n.º ', 'إشعار دائن للفاتورة رقم '], ['Avoir — montant à déduire', 'Nota de crédito — importe a deducir', 'Nota de crédito — montante a deduzir', 'إشعار دائن — المبلغ المراد خصمه'],
+    ['Acompte — à déduire de la facture de solde', 'Anticipo — a deducir de la factura de saldo', 'Adiantamento — a deduzir da fatura de saldo', 'دفعة مقدمة — تُخصم من فاتورة الرصيد'],
+    ['Solde après acomptes', 'Saldo tras anticipos', 'Saldo após adiantamentos', 'الرصيد بعد الدفعات المقدمة'], ['Reçu pour acquit', 'Recibí conforme', 'Recebido com agradecimento', 'استلمت بموجبه'],
+    ['Règlement', 'Pago', 'Pagamento', 'الدفع'], ['Informations', 'Información', 'Informações', 'معلومات'], ['Conditions de livraison', 'Condiciones de entrega', 'Condições de entrega', 'شروط التسليم'],
+    ['Réserves et mentions légales', 'Reservas y menciones legales', 'Reservas e menções legais', 'التحفظات والبيانات القانونية'], ['Conditions', 'Condiciones', 'Condições', 'الشروط'], ['Mentions', 'Notas', 'Notas', 'ملاحظات'],
+    ['Mode de règlement : ', 'Forma de pago: ', 'Forma de pagamento: ', 'طريقة الدفع: '], ['À régler avant le ', 'A pagar antes del ', 'A pagar até ', 'يُدفع قبل '], ['Banque : ', 'Banco: ', 'Banco: ', 'البنك: '], ['Mobile Money : ', 'Mobile Money: ', 'Mobile Money: ', 'Mobile Money: '],
+    ['Objet :', 'Asunto:', 'Assunto:', 'الموضوع:'], ['Réf. : ', 'Ref.: ', 'Ref.: ', 'المرجع: '], ['Date : ', 'Fecha: ', 'Data: ', 'التاريخ: '], ['Signature :', 'Firma:', 'Assinatura:', 'التوقيع:'], ['Document test', 'Documento de prueba', 'Documento de teste', 'مستند تجريبي'],
+    ['au capital de ', 'capital social ', 'capital social ', 'رأس المال '], ['Tél. : ', 'Tel.: ', 'Tel.: ', 'هاتف: '], ['Dénomination sociale : ', 'Razón social: ', 'Denominação social: ', 'الاسم التجاري: '], ['Régime : ', 'Régimen: ', 'Regime: ', 'النظام الضريبي: '],
+    ["À l'attention de ", 'A la atención de ', 'Ao cuidado de ', 'عناية '], ['Autoliquidation', 'Inversión del sujeto pasivo', 'Autoliquidação', 'الاحتساب العكسي'], [' : la taxe est due par le preneur.', ': el impuesto lo debe el adquirente.', ': o imposto é devido pelo adquirente.', ': الضريبة مستحقة على المشتري.'],
+    ['Client : ', 'Cliente: ', 'Cliente: ', 'العميل: '], ['Tél. ', 'Tel. ', 'Tel. ', 'هاتف '], ['N° ', 'N.º ', 'N.º ', 'رقم '], ['TOTAL TTC', 'TOTAL CON IVA', 'TOTAL COM IVA', 'المجموع شامل الضريبة'], ['TOTAL', 'TOTAL', 'TOTAL', 'المجموع'],
+    ['PAYÉ', 'PAGADO', 'PAGO', 'مدفوع'], ['Paiement', 'Pago', 'Pagamento', 'الدفع'], ['Merci pour votre confiance.', 'Gracias por su confianza.', 'Obrigado pela sua confiança.', 'شكراً لثقتكم.'], ['Remise ', 'Descuento ', 'Desconto ', 'خصم '],
+    ['Payée', 'Pagada', 'Paga', 'مدفوعة'], ['Payé', 'Pagado', 'Pago', 'مدفوع'], ['Annulée', 'Anulada', 'Anulada', 'ملغاة'], ['Annulé', 'Anulado', 'Anulado', 'ملغى'], ['Montants exprimés en ', 'Importes expresados en ', 'Montantes expressos em ', 'المبالغ بعملة '],
+    [' HT', ' sin IVA', ' sem IVA', ' بدون ضريبة'], [' sur ', ' sobre ', ' sobre ', ' من '], [' n° ', ' n.º ', ' n.º ', ' رقم '], [' du ', ' del ', ' de ', ' بتاريخ '],
+    ['#avoir', 'Nota de crédito', 'Nota de crédito', 'إشعار دائن'], ['#recu', 'Recibo de pago', 'Recibo de pagamento', 'إيصال دفع'],
+  ];
+  const T = { es: {}, pt: {}, ar: {} };
+  R.forEach(r => { T.es[r[0]] = r[1]; T.pt[r[0]] = r[2]; T.ar[r[0]] = r[3]; });
+  window.NF_DOC_TR = T;
+  // Messages d'envoi et de relance (modèles intégrés)
+  window.NF_DOC_MAIL = {
+    es: { subject: '{type} n.º {numero} — {entreprise}', body: 'Buenos días {destinataire},\n\nLe adjuntamos {document} de fecha {date}, por un importe de {montant}.\n{echeance_phrase}\n\nUn cordial saludo,\n{entreprise}\n{telephone}',
+      remindSubject: 'Recordatorio: {type} n.º {numero} — {entreprise}', remindBody: 'Buenos días {destinataire},\n\nSalvo error, {document} de fecha {date} presenta un saldo pendiente de {reste}{retard_phrase}.\nLe rogamos proceda al pago.\nSi ya lo ha realizado, no tenga en cuenta este mensaje.\n\nUn cordial saludo,\n{entreprise}\n{telephone}',
+      due: 'Le rogamos efectúe el pago antes del ', valid: 'Esta oferta es válida hasta el ', deliv: 'Entrega prevista el ', late: (d, n) => ', vencida desde el ' + d + ' (' + n + ' día' + (n > 1 ? 's' : '') + ')', soon: d => ', a pagar antes del ' + d, art: 'n.º' },
+    pt: { subject: '{type} n.º {numero} — {entreprise}', body: 'Bom dia {destinataire},\n\nSegue em anexo {document} de {date}, no valor de {montant}.\n{echeance_phrase}\n\nCom os melhores cumprimentos,\n{entreprise}\n{telephone}',
+      remindSubject: 'Lembrete: {type} n.º {numero} — {entreprise}', remindBody: 'Bom dia {destinataire},\n\nSalvo erro, {document} de {date} apresenta um saldo em dívida de {reste}{retard_phrase}.\nAgradecemos que proceda ao pagamento.\nSe já o efetuou, queira ignorar esta mensagem.\n\nCom os melhores cumprimentos,\n{entreprise}\n{telephone}',
+      due: 'Agradecemos o pagamento até ', valid: 'Esta proposta é válida até ', deliv: 'Entrega prevista em ', late: (d, n) => ', vencida desde ' + d + ' (' + n + ' dia' + (n > 1 ? 's' : '') + ')', soon: d => ', a pagar até ' + d, art: 'n.º' },
+    ar: { subject: '{type} رقم {numero} — {entreprise}', body: 'مرحباً {destinataire}،\n\nنرفق لكم {document} بتاريخ {date} بمبلغ {montant}.\n{echeance_phrase}\n\nمع أطيب التحيات،\n{entreprise}\n{telephone}',
+      remindSubject: 'تذكير: {type} رقم {numero} — {entreprise}', remindBody: 'مرحباً {destinataire}،\n\nإن لم نكن مخطئين، فإن {document} بتاريخ {date} يتبقى عليه مبلغ {reste}{retard_phrase}.\nنرجو التفضل بالسداد.\nإذا سبق لكم الدفع، يرجى تجاهل هذه الرسالة.\n\nمع أطيب التحيات،\n{entreprise}\n{telephone}',
+      due: 'نرجو السداد قبل ', valid: 'هذا العرض صالح حتى ', deliv: 'التسليم المتوقع في ', late: (d, n) => '، متأخر منذ ' + d + ' (' + n + ' يوماً)', soon: d => '، يُدفع قبل ' + d, art: 'رقم' },
+  };
+})();
+</script>
 <script>/* Générateur de facture — documents commerciaux : types, calculs, numérotation, rendu imprimable */
 {
   const NF = window.NF;
@@ -2833,7 +2888,7 @@ window.NF = window.NF || {};
   ];
 
   // Facture en anglais : libellés fixes du document (le contenu saisi n'est jamais traduit)
-  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English']];
+  NF.DOC_LANGS = [['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['ar', 'العربية']];
   const EN = {
     'Facture': 'Invoice', 'Devis': 'Quote', 'Facture proforma': 'Proforma invoice', 'Bon de commande': 'Purchase order', "Facture d'acompte": 'Down payment invoice',
     'Facture de solde': 'Final invoice', "Facture d'avoir": 'Credit note', 'Bon de livraison': 'Delivery note', "Bon d'intervention": 'Service report', 'Reçu de paiement': 'Payment receipt',
@@ -2855,9 +2910,13 @@ window.NF = window.NF || {};
     'Payée': 'Paid', 'Payé': 'Paid', 'Annulée': 'Cancelled', 'Annulé': 'Cancelled', 'Montants exprimés en ': 'Amounts in ',
   };
   const ENT = { avoir: 'Credit note', recu: 'Payment receipt' };
+  Object.assign(EN, { '#avoir': 'Credit note', '#recu': 'Payment receipt', ' HT': ' excl. VAT', ' sur ': ' on ', ' n° ': ' no. ', ' du ': ' of ' });
+  const DT = { en: EN, ...(window.NF_DOC_TR || {}) };
+  NF.docLang = doc => (doc && DT[doc.lang]) ? doc.lang : 'fr';
   // Traduction d'un libellé fixe selon la langue du document (tickets, e-mails)
-  NF.docTr = (doc, x) => (doc && doc.lang === 'en' && EN[x]) || x;
-  NF.typeLabel = doc => { const T = NF.TYPES[doc.type]; return doc.lang === 'en' ? (ENT[doc.type] || EN[T.label] || T.label) : T.label; };
+  NF.docTr = (doc, x) => { const t = DT[NF.docLang(doc)]; return (t && t[x]) || x; };
+  NF.typeLabel = doc => { const T = NF.TYPES[doc.type], t = DT[NF.docLang(doc)]; return t ? (t['#' + doc.type] || t[T.label] || T.label) : T.label; };
+  const typeTitle = (doc, T) => { const t = DT[NF.docLang(doc)]; return t ? (t['#' + doc.type] || t[T.title] || T.title) : T.title; };
   // Libellés des parties et cases de visa propres à chaque type de document
   const PL = { livraison: ['Expéditeur', 'Destinataire'], commande: ['Émetteur', 'Fournisseur'], intervention: ['Prestataire', 'Client'], recu: ['Émetteur', 'Payeur'],
     devis: ['Émetteur', 'Client'], proforma: ['Émetteur', 'Client'], avoir: ['Émetteur', 'Client'], solde: ['Émetteur', 'Client'], acompte: ['Émetteur', 'Client'] };
@@ -2867,7 +2926,7 @@ window.NF = window.NF || {};
     avoir: [['Visa émetteur'], ['Accusé client', OK]], solde: [['Visa émetteur'], ['Visa client', OK]], acompte: [['Visa émetteur'], ['Visa client', OK]] };
   NF.renderPaper = function (doc, opts = {}) {
     const s = { ...NF.state.settings, ...(opts.settings || {}) }, T = NF.TYPES[doc.type];
-    const en = doc.lang === 'en', L = x => (en && EN[x]) || x;
+    const lg = NF.docLang(doc), en = lg !== 'fr', L = x => NF.docTr(doc, x);
     const co = NF.docSeller(doc, s);
     const tpl0 = opts.template || doc.template || s.template || 'prestige', tpl = NF.TEMPLATES.some(x => x[0] === tpl0) ? tpl0 : 'prestige';
     const t = NF.calc(doc), c = doc.currency, m = v => NF.money(v, c);
@@ -2903,7 +2962,7 @@ window.NF = window.NF || {};
     (doc.items || []).forEach(l => {
       if (l.kind === 'break') { segs.push([]); return; }
       if (l.kind === 'text') { if (String(l.text || '').trim()) segs[segs.length - 1].push('<tr class="tx"><td colspan="' + cols + '">' + esc(l.text) + '</td></tr>'); return; }
-      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? (en ? ' excl. VAT' : ' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
+      if (l.kind === 'subtotal') { segs[segs.length - 1].push('<tr class="st"><td colspan="' + (cols - 1) + '">' + L('Sous-total') + (vatOn ? L(' HT') : '') + '</td><td class="r">' + m(run) + '</td></tr>'); run = 0; return; }
       if (!(l.name || l.desc || NF.toNum(l.price))) return;
       const lc = NF.lineCalc(l, vatOn);
       if (l.acompteOf) { linked.push({ label: l.name, amount: lc.ht }); return; }
@@ -2924,7 +2983,7 @@ window.NF = window.NF || {};
     const tot = showPrices ? '<table class="p-tot">' +
       (t.discount > 0 ? '<tr><td>' + L('Sous-total') + '</td><td>' + m(t.gross) + '</td></tr><tr><td>' + L('Remise') + (t.gdType === 'pct' ? ' ' + NF.pct(t.gd) : '') + '</td><td>−' + m(t.discount) + '</td></tr>' : '') +
       (vatOn ? '<tr><td>' + L('Total HT') + '</td><td>' + m(t.ht) + '</td></tr>' : '') +
-      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? (en ? ' on ' : ' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
+      (vatOn ? rates.map(r => '<tr><td>' + L('TVA') + ' ' + NF.pct(r) + (rates.length > 1 ? L(' sur ') + m(t.byRate[r].base) : '') + '</td><td>' + m(t.byRate[r].tva) + '</td></tr>').join('') || '<tr><td>' + L('TVA') + '</td><td>' + m(0) + '</td></tr>' : '') +
       '<tr class="g"><td>' + L(doc.type === 'avoir' ? 'Total à déduire' : vatOn ? 'Total TTC' : 'Total') + '</td><td>' + m(t.ttc) + '</td></tr>' +
       (doc.type === 'recu' ? '<tr class="rest"><td>' + L('Montant payé') + '</td><td>' + m(t.ttc) + '</td></tr>' : '') +
       (T.group === 'invoice' && t.paid > 0 ? '<tr><td>' + L(doc.type === 'avoir' ? 'Remboursé' : 'Déjà payé') + '</td><td>' + m(t.paid) + '</td></tr><tr class="rest"><td>' + L('Reste à payer') + '</td><td>' + m(t.rest) + '</td></tr>' : '') +
@@ -2945,14 +3004,14 @@ window.NF = window.NF || {};
     const legal = s.footer || [co.name, co.legalForm, co.capital && L('au capital de ') + co.capital, co.rccm && NF.regShort() + ' ' + co.rccm, co.ncc && NF.taxShort() + ' ' + co.ncc, co.address, co.city].filter(Boolean).join(' — ');
     const coName = co.name || NF.state.account.name;
 
-    return '<article class="paper t-' + esc(tpl) + '" style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
+    return '<article class="paper t-' + esc(tpl) + '"' + (lg === 'ar' ? ' dir="rtl"' : '') + ' style="--dc:' + esc(s.docColor || '#0b6b8a') + '">' + stamp +
       '<div class="p-head"><div>' + (co.logo ? '<div class="p-logo"><img src="' + esc(co.logo) + '" alt=""></div>' : '<div class="p-co">' + esc(coName) + '</div>') + '</div>' +
-      '<div class="p-title"><h2>' + esc(en ? (ENT[doc.type] || EN[T.title] || T.title) : T.title) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
+      '<div class="p-title"><h2>' + esc(typeTitle(doc, T)) + '</h2><table>' + dates.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
       (KIND[doc.type] ? '<div class="p-kind t-' + doc.type + '">' + esc(L(doc.type === 'avoir' && src ? 'Avoir sur la facture n° ' : KIND[doc.type]) + (doc.type === 'avoir' && src ? src.number : '')) + '</div>' : '') + '</div></div>' +
       '<div class="p-parties"><div class="p-box"><h4>' + L(PL[doc.type] ? PL[doc.type][0] : T.group === 'quote' ? 'Vendeur' : 'Émetteur') + '</h4><div class="nm">' + esc(coName) + '</div>' + (co.legalForm ? '<div>' + esc(co.legalForm) + '</div>' : '') + coLines + '</div>' +
       '<div class="p-box client"><h4>' + L(PL[doc.type] ? PL[doc.type][1] : T.group === 'quote' ? 'Acheteur' : 'Facturé à') + '</h4><div class="nm">' + esc(cl.name || '—') + '</div>' + clLines + '</div></div>' +
       (doc.subject ? '<p class="p-subject"><strong>' + L('Objet :') + '</strong> ' + esc(doc.subject) + '</p>' : '') +
-      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(en ? (ENT[src.type] || EN[NF.TYPES[src.type].label] || NF.TYPES[src.type].label) : NF.TYPES[src.type].label) + (en ? ' no. ' : ' n° ') + esc(src.number) + (en ? ' of ' : ' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
+      (src ? '<p class="p-ref">' + L('Réf. : ') + esc(NF.typeLabel({ type: src.type, lang: doc.lang })) + L(' n° ') + esc(src.number) + L(' du ') + NF.fdate(src.issueDate) + '</p>' : '') +
       curNote + linesHtml + linkedHtml +
       '<div class="p-sum avoid-break">' + tot + '</div>' + words +
       (doc.reverseCharge ? '<p class="p-rc"><strong>' + L('Autoliquidation') + '</strong>' + L(' : la taxe est due par le preneur.') + '</p>' : '') +
@@ -3060,6 +3119,16 @@ window.NF = window.NF || {};
       moyens_paiement: ways.length ? ' (' + ways.join(en ? ' or ' : ' ou ') + ')' : '',
       entreprise: co.name || NF.state.account.name, telephone: co.phone || '',
     };
+    const MX = (window.NF_DOC_MAIL || {})[NF.docLang(doc)];
+    if (MX) {
+      let e2 = '';
+      if (T.group === 'invoice' && doc.type !== 'avoir' && t.rest > 0 && doc.dueDate) e2 = MX.due + NF.fdate(doc.dueDate) + '.';
+      else if (doc.type === 'commande' && doc.dueDate) e2 = MX.deliv + NF.fdate(doc.dueDate) + '.';
+      else if (T.group === 'quote' && doc.dueDate) e2 = MX.valid + NF.fdate(doc.dueDate) + '.';
+      map.echeance_phrase = e2;
+      map.retard_phrase = late > 0 ? MX.late(NF.fdate(doc.dueDate), late) : doc.dueDate ? MX.soon(NF.fdate(doc.dueDate)) : '';
+      map.moyens_paiement = ''; map.document = NF.typeLabel(doc).toLowerCase() + ' ' + MX.art + ' ' + doc.number;
+    }
     return String(tpl || '').replace(/\{([a-z_]+)\}/g, (m, k) => k in map ? map[k] : m)
       .replace(/Bonjour ,/g, 'Bonjour,').replace(/Hello ,/g, 'Hello,').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   };
@@ -3070,7 +3139,7 @@ window.NF = window.NF || {};
     remindSubject: 'Reminder: {type} no. {numero} — {entreprise}',
     remindBody: 'Hello {destinataire},\n\nIf we are not mistaken, {document} dated {date} shows an outstanding balance of {reste}{retard_phrase}.\nPlease arrange payment{moyens_paiement}.\nIf payment has already been made, please disregard this message.\n\nKind regards,\n{entreprise}\n{telephone}',
   };
-  const pick = (doc, fr, en) => doc.lang === 'en' ? MAIL_EN[en] : NF.state.settings[fr];
+  const pick = (doc, fr, en) => { const lg = NF.docLang(doc); return lg === 'en' ? MAIL_EN[en] : (window.NF_DOC_MAIL || {})[lg] ? window.NF_DOC_MAIL[lg][en] : NF.state.settings[fr]; };
   NF.shareText = doc => NF.fillTemplate(pick(doc, 'emailBody', 'body'), doc);
   NF.shareSubject = doc => NF.fillTemplate(pick(doc, 'emailSubject', 'subject'), doc);
   NF.remindText = doc => NF.fillTemplate(pick(doc, 'remindBody', 'remindBody'), doc);
@@ -5351,7 +5420,7 @@ window.NF = window.NF || {};
         body = '<div class="card"><h2>Équipe</h2><p>Plusieurs personnes sur un même compte avec des droits différents demandent le <strong>serveur</strong> de l\'application (comptes partagés, mots de passe chiffrés, droits contrôlés côté serveur).</p><p class="muted">Ici, vos données sont enregistrées ' + (NF.backend.mode === 'cloud' ? 'dans votre espace privé Claude' : 'dans ce navigateur') + ' et ne sont accessibles qu\'à vous : il n\'y a donc personne à inviter. Voir le chapitre « Sauvegarde et données » de la Documentation pour installer le serveur.</p></div>';
       } else {
         const owner = NF.can('owner');
-        body = '<div class="card"><div class="card-head"><h2>Collaborateurs</h2><button class="btn pri" id="team-invite">' + icon('plus') + 'Inviter</button></div><div id="team-list" class="muted">Chargement…</div></div>' + NF.rolesCard();
+        body = '<div class="card"><div class="card-head"><h2>Collaborateurs</h2><button class="btn pri" id="team-invite">' + icon('plus') + 'Inviter</button></div><div id="team-list" class="muted">Chargement…</div></div>';
       }
     }
 
@@ -5460,21 +5529,18 @@ window.NF = window.NF || {};
       const load = async () => { try { members = await NF.backend.members.list(); draw(); } catch (ex) { box.textContent = ex.message || 'Impossible de charger l\'équipe.'; } };
       load();
       $('#team-invite').addEventListener('click', () => NF.modal({
-        title: 'Inviter un collaborateur', size: 'lg',
-        body: '<form id="team-form" novalidate><div class="grid g2">' + NF.input('t-name', 'Nom', '', { req: true }) + NF.input('t-email', 'Adresse e-mail (sert à se connecter)', '', { type: 'email', req: true }) +
-          NF.input('t-pass', 'Mot de passe provisoire (8 caractères minimum)', '', { type: 'text', attrs: 'autocomplete="off"' }) +
-          NF.select('t-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ...(owner ? [['admin', NF.ROLE_LABELS.admin]] : [])], 'editor') + '</div>' +
-          '<p class="muted small" id="t-info" style="margin-top:6px"></p><p class="err" id="team-err" role="alert"></p><small class="hint">Communiquez-lui l\'adresse e-mail et le mot de passe provisoire : il pourra le changer depuis « Mon accès ».</small></form>',
+        title: 'Inviter',
+        body: '<form id="team-form" novalidate>' + NF.input('t-email', 'E-mail', '', { type: 'email', req: true }) +
+          NF.input('t-pass', 'Mot de passe', '', { type: 'text', req: true, attrs: 'autocomplete="off"' }) +
+          NF.select('t-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ...(owner ? [['admin', NF.ROLE_LABELS.admin]] : [])], 'editor') +
+          '<p class="err" id="team-err" role="alert"></p></form>',
         foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="t-ok">Inviter</button>',
         onOpen: el => {
-          const info = () => { el.querySelector('#t-info').textContent = NF.ROLE_INFO[el.querySelector('#t-role').value] || ''; };
-          el.querySelector('#t-role').addEventListener('change', info); info();
           const go = async () => {
             const v = NF.formValues(el.querySelector('#team-form')), er = m => { el.querySelector('#team-err').textContent = m; };
-            if (!v['t-name'].trim()) return er('Indiquez le nom du collaborateur.');
             if (!NF.validEmail(v['t-email'].trim())) return er("L'adresse e-mail n'est pas valide.");
             if (v['t-pass'].length < 8) return er('Le mot de passe provisoire doit contenir au moins 8 caractères.');
-            try { await NF.backend.members.add({ name: v['t-name'].trim(), email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
+            try { await NF.backend.members.add({ name: v['t-email'].trim().split('@')[0], email: v['t-email'].trim(), password: v['t-pass'], role: v['t-role'] }); } catch (ex) { return er(ex.message || 'Échec.'); }
             NF.closeModal(); NF.toast('Collaborateur ajouté.', 'ok'); load();
           };
           el.querySelector('#t-ok').addEventListener('click', go); el.querySelector('#team-form').addEventListener('submit', e => { e.preventDefault(); go(); });
@@ -5890,7 +5956,7 @@ window.NF = window.NF || {};
       '<div class="stack-gap">' +
       users.map(u => '<button type="button" class="btn" style="width:100%;justify-content:space-between;margin-bottom:8px" data-pf="' + u.id + '"><strong>' + esc(u.name) + '</strong><span class="badge">' + esc(NF.ROLE_LABELS[u.role]) + '</span></button>').join('') +
       '<button type="button" class="btn pri" style="width:100%;justify-content:space-between" data-pf="owner"><strong>Propriétaire</strong><span class="badge">Mot de passe du compte</span></button></div>' +
-      '<form id="pf-form" hidden novalidate style="margin-top:14px"><div class="field"><label for="pf-code" id="pf-label">Code PIN</label><input id="pf-code" type="password" inputmode="numeric" autocomplete="off"></div><p class="err" id="pf-err" role="alert"></p>' +
+      '<form id="pf-form" hidden novalidate style="margin-top:14px"><div class="field"><label for="pf-code" id="pf-label">Mot de passe</label><input id="pf-code" type="password" autocomplete="off"></div><p class="err" id="pf-err" role="alert"></p>' +
       '<div class="toolbar"><button class="btn pri" type="submit">Ouvrir</button><button type="button" class="btn" id="pf-back">Retour</button></div></form>' +
       '</div><div class="auth-foot"><button type="button" class="linklike" id="pf-logout">Se déconnecter</button></div></div></div>');
     let who = null;
@@ -5898,7 +5964,7 @@ window.NF = window.NF || {};
       const b = e.target.closest('[data-pf]');
       if (b) {
         who = b.dataset.pf; $('#pf-form').hidden = false; $('#pf-err').textContent = ''; $('#pf-code').value = '';
-        $('#pf-label').textContent = who === 'owner' ? 'Mot de passe du compte' : 'Code PIN de ' + users.find(u => u.id === who).name;
+        $('#pf-label').textContent = who === 'owner' ? 'Mot de passe du compte' : 'Mot de passe de ' + users.find(u => u.id === who).name;
         $('#pf-code').type = 'password'; $('#pf-code').inputMode = who === 'owner' ? 'text' : 'numeric'; $('#pf-code').focus(); return;
       }
       if (e.target.closest('#pf-back')) { who = null; $('#pf-form').hidden = true; }
@@ -5911,7 +5977,7 @@ window.NF = window.NF || {};
       let okc = false, p;
       if (who === 'owner') { okc = await NF.auth.check(NF.state.account, code).catch(() => false); p = { id: 'owner', role: 'owner', name: 'Propriétaire' }; }
       else { const u = users.find(x => x.id === who); okc = (await NF.pinHash(code, u.salt)) === u.hash; p = { id: u.id, role: u.role, name: u.name }; }
-      if (!okc) { fail(who); return er(who === 'owner' ? 'Mot de passe incorrect.' : 'Code PIN incorrect.'); }
+      if (!okc) { fail(who); return er('Mot de passe incorrect.'); }
       NF.setProfile(p); location.hash = '#tableau-de-bord'; NF.route();
     });
   };
@@ -5926,46 +5992,34 @@ window.NF = window.NF || {};
   NF.localTeamHtml = function () {
     const owner = NF.can('owner'), users = NF.localUsers();
     return '<div class="card"><div class="card-head"><h2>Profils sur cet appareil</h2>' + (owner ? '<button class="btn pri" id="lu-invite">' + icon('plus') + 'Inviter</button>' : '') + '</div>' +
-      '<p class="muted small" style="margin-top:0">Plusieurs personnes peuvent utiliser la même société sur cet appareil, chacune avec son code PIN et ses droits. À l\'ouverture, l\'application demande « Qui êtes-vous ? ». <strong>Important :</strong> sans serveur, les données restent dans ce navigateur ; ces profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</p>' +
       (users.length ? '<div class="scroll"><table class="tbl stack"><thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead><tbody>' + users.map(u => '<tr><td><strong>' + esc(u.name) + '</strong></td><td>' + (owner ? '<select data-lu-role="' + u.id + '" aria-label="Rôle de ' + esc(u.name) + '">' + ROLE_OPTS(true).map(r => '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + esc(NF.ROLE_LABELS[r]) + '</option>').join('') + '</select>' : esc(NF.ROLE_LABELS[u.role])) + '</td><td class="act">' +
-        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Code PIN</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
-        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>' + rolesCard();
+        (owner ? '<button type="button" class="btn sm" data-lu-pin="' + u.id + '">Mot de passe</button> <button type="button" class="btn sm danger" data-lu-rm="' + u.id + '">Retirer</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="muted">Aucun profil : l\'application s\'ouvre directement, comme maintenant.</p>') + '</div>';
   };
   const genPin = () => String(Math.floor(1000 + Math.random() * 9000));
   // Fenêtre « Inviter » : un ou plusieurs noms, un rôle ; un code PIN est généré pour chacun
   NF.inviteLocal = function (save) {
     NF.modal({
-      title: 'Inviter', size: 'lg',
-      body: '<form id="inv-form" novalidate>' +
-        NF.textarea('inv-names', 'Nom(s) à inviter (à séparer par une virgule)', '', { rows: 2, ph: 'Ex. : Awa Koné, Ibrahim Traoré' }) +
+      title: 'Inviter',
+      body: '<form id="inv-form" novalidate>' + NF.input('inv-email', 'E-mail', '', { type: 'email', req: true, attrs: 'autocomplete="off"' }) +
+        NF.input('inv-pass', 'Mot de passe', '', { type: 'text', req: true, attrs: 'autocomplete="off"' }) +
         NF.select('inv-role', 'Rôle', [['editor', NF.ROLE_LABELS.editor], ['accountant', NF.ROLE_LABELS.accountant], ['viewer', NF.ROLE_LABELS.viewer], ['admin', NF.ROLE_LABELS.admin]], 'editor') +
-        '<p class="muted small" id="inv-info" style="margin-top:6px"></p><p class="err" id="inv-err" role="alert"></p></form><div id="inv-out"></div>',
-      foot: '<button class="btn" data-close>Fermer</button><button class="btn pri" id="inv-ok">Créer les profils</button>',
+        '<p class="err" id="inv-err" role="alert"></p></form>',
+      foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="inv-ok">Inviter</button>',
       onOpen: el => {
-        const info = () => { el.querySelector('#inv-info').textContent = NF.ROLE_INFO[el.querySelector('#inv-role').value] || ''; };
-        el.querySelector('#inv-role').addEventListener('change', info); info();
         const go = async () => {
           const er = m => { el.querySelector('#inv-err').textContent = m; };
-          const names = el.querySelector('#inv-names').value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean), role = el.querySelector('#inv-role').value;
-          if (!names.length) return er('Indiquez au moins un nom.');
-          const seen = new Set(NF.localUsers().map(u => u.name.toLowerCase())), made = [];
-          for (const n of names) {
-            if (seen.has(n.toLowerCase())) return er('« ' + n + ' » existe déjà.');
-            seen.add(n.toLowerCase());
-            const pin = genPin(), salt = NF.makeSalt(); made.push({ id: NF.uid(), name: n, role, salt, hash: await NF.pinHash(pin, salt), pin });
-          }
-          er('');
-          await save(l => made.forEach(m => l.push({ id: m.id, name: m.name, role: m.role, salt: m.salt, hash: m.hash })), true);
-          const txt = made.map(m => m.name + ' : code PIN ' + m.pin).join('\n');
-          el.querySelector('#inv-form').hidden = true; el.querySelector('#inv-ok').hidden = true;
-          el.querySelector('#inv-out').innerHTML = '<p><strong>' + made.length + ' profil' + (made.length > 1 ? 's créés' : ' créé') + '.</strong> Communiquez à chaque personne son code PIN (il peut être changé ensuite) :</p><div class="share-box">' + esc(txt) + '</div>' +
-            '<p><button class="btn" id="inv-copy">' + icon('copy') + 'Copier</button> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Générateur de facture — vos accès :\n' + txt) + '">' + icon('chat') + 'WhatsApp</a></p>';
-          el.querySelector('#inv-copy').addEventListener('click', () => NF.copyText(txt));
+          const email = el.querySelector('#inv-email').value.trim(), pass = el.querySelector('#inv-pass').value, role = el.querySelector('#inv-role').value;
+          if (!NF.validEmail(email)) return er("L'adresse e-mail n'est pas valide.");
+          if (pass.length < 4) return er('Le mot de passe doit contenir au moins 4 caractères.');
+          if (NF.localUsers().some(u => u.name.toLowerCase() === email.toLowerCase())) return er('Cette adresse existe déjà.');
+          const salt = NF.makeSalt(), hash = await NF.pinHash(pass, salt);
+          await save(l => l.push({ id: NF.uid(), name: email, role, salt, hash }), true);
+          NF.closeModal(); NF.toast('Collaborateur ajouté.', 'ok'); NF.route();
         };
         el.querySelector('#inv-ok').addEventListener('click', go);
         el.querySelector('#inv-form').addEventListener('submit', e => { e.preventDefault(); go(); });
-      },
-      onClose: () => NF.route()
+      }
     });
   };
   NF.localTeamBind = function () {
@@ -5976,14 +6030,14 @@ window.NF = window.NF || {};
       const rm = e.target.closest('[data-lu-rm]'), pin = e.target.closest('[data-lu-pin]');
       if (rm) { if (await NF.confirm('Retirer ce profil', 'Cette personne ne pourra plus ouvrir la société ; ses documents restent.', { ok: 'Retirer', danger: true })) await save(l => { l.splice(l.findIndex(u => u.id === rm.dataset.luRm), 1); }); }
       if (pin) {
-        NF.modal({ title: 'Nouveau code PIN', body: '<form id="np-form" novalidate>' + NF.input('np-pin', 'Code PIN (4 à 8 chiffres)', '', { attrs: 'inputmode="numeric" autocomplete="off"' }) + '<p class="err" id="np-err" role="alert"></p></form>',
+        NF.modal({ title: 'Nouveau mot de passe', body: '<form id="np-form" novalidate>' + NF.input('np-pin', 'Nouveau mot de passe', '', { attrs: ' autocomplete="off"' }) + '<p class="err" id="np-err" role="alert"></p></form>',
           foot: '<button class="btn" data-close>Annuler</button><button class="btn pri" id="np-ok">Enregistrer</button>',
           onOpen: el => {
             const go = async () => {
               const v = el.querySelector('#np-pin').value;
-              if (!/^\d{4,8}$/.test(v)) { el.querySelector('#np-err').textContent = 'Le code PIN doit contenir 4 à 8 chiffres.'; return; }
+              if (v.length < 4) { el.querySelector('#np-err').textContent = 'Le mot de passe doit contenir au moins 4 caractères.'; return; }
               const salt = NF.makeSalt(), hash = await NF.pinHash(v, salt);
-              NF.closeModal(); await save(l => { Object.assign(l.find(u => u.id === pin.dataset.luPin), { salt, hash }); }); NF.toast('Code PIN modifié.', 'ok');
+              NF.closeModal(); await save(l => { Object.assign(l.find(u => u.id === pin.dataset.luPin), { salt, hash }); }); NF.toast('Mot de passe modifié.', 'ok');
             };
             el.querySelector('#np-ok').addEventListener('click', go); el.querySelector('#np-form').addEventListener('submit', e => { e.preventDefault(); go(); });
           } });
@@ -6509,10 +6563,10 @@ window.NF = window.NF || {};
       '<div class="d-tip"><strong>Astuce</strong> Si vous supprimez un entrepôt, son stock est rattaché au premier entrepôt restant.</div>', []],
     ['equipe', 'Compte', 'Équipe et droits', "Inviter des collaborateurs avec un rôle (serveur uniquement).",
       '<p>Plusieurs personnes peuvent travailler sur le même compte, chacune avec son adresse e-mail et son mot de passe. Cette fonction demande le <strong>serveur</strong> de l\'application ; avec le fichier seul ou l\'artifact, les données ne sont accessibles qu\'à vous.</p>' +
-      '<h2>Inviter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>, puis le bouton <strong>Inviter</strong>.</li><li>Saisissez son nom, son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
+      '<h2>Inviter un collaborateur</h2><ol class="d-steps"><li>Mon compte → <strong>Équipe et droits</strong>, puis le bouton <strong>Inviter</strong>.</li><li>Saisissez son e-mail, un mot de passe provisoire (8 caractères minimum) et son rôle.</li><li>Transmettez-lui ces informations : il change son mot de passe depuis « Mon accès ».</li></ol>' +
       '<table class="d-table"><thead><tr><th>Rôle</th><th>Droits</th></tr></thead><tbody><tr><td>Propriétaire</td><td>Tout, y compris le compte lui-même.</td></tr><tr><td>Administrateur</td><td>Tout sauf le compte : paramètres et équipe (éditeurs et lecteurs).</td></tr><tr><td>Comptable</td><td>Consulte tout (documents, rapports, comptabilité) et gère les dépenses ; ne modifie ni les factures ni les clients.</td></tr><tr><td>Éditeur</td><td>Créer, modifier, supprimer et envoyer documents, contacts, produits, dépenses.</td></tr><tr><td>Lecteur</td><td>Consulter seulement.</td></tr></tbody></table>' +
       '<div class="d-tip"><strong>Sécurité</strong> Les droits sont contrôlés par le serveur, pas seulement par l\'écran. Retirer un collaborateur ou changer son mot de passe ferme aussitôt ses connexions.</div>' +
-      '<h2>Langue de l\'application</h2><p>Le sélecteur <strong>🌐</strong> en bas de page (et sous le formulaire de connexion) passe l\'interface en <strong>English</strong>. La langue des <em>documents</em> se règle séparément (« Plus d\'options » ou Options par défaut).</p><h2>Sans serveur : les profils sur l\'appareil</h2><p>Sans serveur, Mon compte → <strong>Équipe et droits</strong> propose des <strong>profils avec code PIN</strong> (4 à 8 chiffres) : administrateur, comptable, éditeur ou lecteur ; le bouton <strong>Inviter</strong> crée plusieurs profils d\'un coup avec des codes PIN générés. À l\'ouverture, l\'application demande « Qui êtes-vous ? » ; le propriétaire se reconnaît avec le mot de passe du compte. « Changer de profil » est dans le menu de votre adresse e-mail.</p>' +
+      '<h2>Langue de l\'application</h2><p>Le sélecteur <strong>🌐</strong> en bas de page (et sous le formulaire de connexion) passe l\'interface en <strong>English</strong>. La langue des <em>documents</em> se règle séparément (« Plus d\'options » ou Options par défaut).</p><h2>Sans serveur : les profils sur l\'appareil</h2><p>Sans serveur, Mon compte → <strong>Équipe et droits</strong> propose des <strong>profils avec mot de passe</strong> : administrateur, comptable, éditeur ou lecteur ; le bouton <strong>Inviter</strong> demande l\'e-mail, le mot de passe et le rôle. À l\'ouverture, l\'application demande « Qui êtes-vous ? » ; le propriétaire se reconnaît avec le mot de passe du compte. « Changer de profil » est dans le menu de votre adresse e-mail.</p>' +
       '<div class="d-tip"><strong>Limite</strong> Sans serveur, les données restent dans le navigateur : les profils évitent les erreurs et les accès par curiosité, mais ne protègent pas contre une personne qui maîtrise l\'ordinateur. Pour un vrai contrôle des accès, utilisez le serveur.</div>', []],
     ['remise', 'Ventes', 'Remise globale, note interne et états', "Remise sur tout le document, mémo privé, menu d'état.",
       '<h2>Remise globale</h2><p>Dans « Plus d\'options », saisissez la <strong>Remise globale</strong> et choisissez à côté si c\'est un <strong>pourcentage (%)</strong>, un <strong>montant</strong> à retirer, ou le <strong>prix final</strong> que le client paiera (la remise est alors calculée pour vous). Pour une remise sur un seul article, cliquez sur « Ajouter Réduction » : la même liste permet de choisir %, montant ou prix final. Une remise ne dépasse jamais le montant de la ligne (ou du document). Elle s\'applique à tout le document, après les remises de ligne : le document affiche le sous-total, la remise puis le total, et la TVA de chaque taux est réduite dans la même proportion.</p>' +
@@ -6775,20 +6829,75 @@ Object.assign(window.NF_EN, {
   'Facture proforma ': 'Proforma invoice', 'Solde': 'Balance', 'Bon de commande ': 'Purchase order', 'Reçu ': 'Receipt', 'Tous les revenus ': 'All income', 'Nouvelle société': 'New company', 'Notifications': 'Notifications',
 });
 </script>
+<script>/* Interface en espagnol, portugais et arabe : menus, listes, formulaires et libellés principaux.
+   Chaque ligne : [français, espagnol, portugais, arabe]. Les textes absents restent en français. */
+(function () {
+  const R = [
+    ['Accueil', 'Inicio', 'Início', 'الرئيسية'], ['Ventes', 'Ventas', 'Vendas', 'المبيعات'], ['Articles et tiers', 'Artículos y terceros', 'Artigos e terceiros', 'المنتجات والأطراف'], ['Règlements et suivi', 'Cobros y seguimiento', 'Pagamentos e acompanhamento', 'المدفوعات والمتابعة'],
+    ['Mon compte', 'Mi cuenta', 'A minha conta', 'حسابي'], ['Documentation', 'Documentación', 'Documentação', 'الدليل'], ['Aide', 'Ayuda', 'Ajuda', 'مساعدة'], ['Déconnexion', 'Cerrar sesión', 'Terminar sessão', 'تسجيل الخروج'], ['Se connecter', 'Iniciar sesión', 'Iniciar sessão', 'تسجيل الدخول'],
+    ['Créer mon compte', 'Crear mi cuenta', 'Criar a minha conta', 'إنشاء حسابي'], ['Documents', 'Documentos', 'Documentos', 'المستندات'], ['Factures', 'Facturas', 'Faturas', 'الفواتير'], ['Facture', 'Factura', 'Fatura', 'فاتورة'], ['Devis', 'Presupuestos', 'Orçamentos', 'عروض الأسعار'],
+    ['Factures proforma', 'Facturas proforma', 'Faturas proforma', 'الفواتير المبدئية'], ['Bons de commande', 'Órdenes de compra', 'Ordens de compra', 'أوامر الشراء'], ["Factures d'acompte", 'Facturas de anticipo', 'Faturas de adiantamento', 'فواتير الدفعات المقدمة'], ['Factures de solde', 'Facturas de saldo', 'Faturas de saldo', 'فواتير الرصيد'],
+    ["Factures d'avoir", 'Notas de crédito', 'Notas de crédito', 'إشعارات دائنة'], ['Avoirs', 'Notas de crédito', 'Notas de crédito', 'إشعارات دائنة'], ['Bons de livraison', 'Albaranes de entrega', 'Guias de entrega', 'إشعارات التسليم'], ["Bons d'intervention", 'Partes de intervención', 'Relatórios de intervenção', 'تقارير التدخل'],
+    ['Reçus', 'Recibos', 'Recibos', 'الإيصالات'], ['Reçu', 'Recibo', 'Recibo', 'إيصال'], ['Clients', 'Clientes', 'Clientes', 'العملاء'], ['Client', 'Cliente', 'Cliente', 'العميل'], ['Fournisseurs', 'Proveedores', 'Fornecedores', 'الموردون'], ['Contacts', 'Contactos', 'Contactos', 'جهات الاتصال'],
+    ['Produits', 'Productos', 'Produtos', 'المنتجات'], ['Produit', 'Producto', 'Produto', 'منتج'], ['Produits et stock', 'Productos y stock', 'Produtos e stock', 'المنتجات والمخزون'], ['Stock', 'Stock', 'Stock', 'المخزون'], ['Entrepôts', 'Almacenes', 'Armazéns', 'المستودعات'],
+    ['Dépenses', 'Gastos', 'Despesas', 'المصروفات'], ['Dépense', 'Gasto', 'Despesa', 'مصروف'], ['Paiements', 'Pagos', 'Pagamentos', 'المدفوعات'], ['Paiements reçus', 'Pagos recibidos', 'Pagamentos recebidos', 'المدفوعات المستلمة'], ['Règlements reçus', 'Cobros recibidos', 'Recebimentos', 'المدفوعات المستلمة'],
+    ['Revenus', 'Ingresos', 'Receitas', 'الإيرادات'], ['Rapports', 'Informes', 'Relatórios', 'التقارير'], ['Comptabilité', 'Contabilidad', 'Contabilidade', 'المحاسبة'], ['Impayés', 'Impagados', 'Em dívida', 'غير المدفوعة'], ['Décisionnel', 'Panel de control', 'Painel de decisão', 'لوحة القرار'],
+    ['Commissions', 'Comisiones', 'Comissões', 'العمولات'], ['Échéancier', 'Calendario de vencimientos', 'Calendário de vencimentos', 'جدول الاستحقاق'], ['TVA', 'IVA', 'IVA', 'ضريبة القيمة المضافة'], ['Résultat', 'Resultado', 'Resultado', 'النتيجة'], ['Paramètres', 'Ajustes', 'Definições', 'الإعدادات'],
+    ['Votre compte', 'Su cuenta', 'A sua conta', 'حسابك'], ['Entreprise et logo', 'Empresa y logotipo', 'Empresa e logótipo', 'الشركة والشعار'], ['Options par défaut', 'Opciones por defecto', 'Opções predefinidas', 'الخيارات الافتراضية'], ["Paramètres d'impression", 'Ajustes de impresión', 'Definições de impressão', 'إعدادات الطباعة'],
+    ['Numérotation des documents', 'Numeración de documentos', 'Numeração de documentos', 'ترقيم المستندات'], ['Envoi par e-mail', 'Envío por correo', 'Envio por e-mail', 'الإرسال بالبريد'], ['Relances', 'Recordatorios', 'Lembretes', 'التذكيرات'], ['Mes sociétés', 'Mis empresas', 'As minhas empresas', 'شركاتي'],
+    ['Équipe et droits', 'Equipo y permisos', 'Equipa e permissões', 'الفريق والصلاحيات'], ['Sauvegarde et import', 'Copia de seguridad e importación', 'Cópia de segurança e importação', 'النسخ الاحتياطي والاستيراد'], ['Sauvegarde', 'Copia de seguridad', 'Cópia de segurança', 'نسخ احتياطي'],
+    ['Nouveau', 'Nuevo', 'Novo', 'جديد'], ['Nouvelle facture', 'Nueva factura', 'Nova fatura', 'فاتورة جديدة'], ['Nouveau devis', 'Nuevo presupuesto', 'Novo orçamento', 'عرض سعر جديد'], ['Nouvelle dépense', 'Nuevo gasto', 'Nova despesa', 'مصروف جديد'], ['Nouveau produit', 'Nuevo producto', 'Novo produto', 'منتج جديد'],
+    ['Nouveau contact', 'Nuevo contacto', 'Novo contacto', 'جهة اتصال جديدة'], ['Créer', 'Crear', 'Criar', 'إنشاء'], ['Créer une facture', 'Crear una factura', 'Criar uma fatura', 'إنشاء فاتورة'], ['Ajouter', 'Añadir', 'Adicionar', 'إضافة'], ['Modifier', 'Modificar', 'Editar', 'تعديل'],
+    ['Supprimer', 'Eliminar', 'Eliminar', 'حذف'], ['Dupliquer', 'Duplicar', 'Duplicar', 'تكرار'], ['Enregistrer', 'Guardar', 'Guardar', 'حفظ'], ['Enregistrer les modifications', 'Guardar cambios', 'Guardar alterações', 'حفظ التغييرات'], ['Annuler', 'Cancelar', 'Cancelar', 'إلغاء'],
+    ['Fermer', 'Cerrar', 'Fechar', 'إغلاق'], ['Retour', 'Volver', 'Voltar', 'رجوع'], ['Ouvrir', 'Abrir', 'Abrir', 'فتح'], ['Envoyer', 'Enviar', 'Enviar', 'إرسال'], ['Imprimer', 'Imprimir', 'Imprimir', 'طباعة'], ['Exporter', 'Exportar', 'Exportar', 'تصدير'], ['Importer', 'Importar', 'Importar', 'استيراد'],
+    ['Télécharger', 'Descargar', 'Transferir', 'تنزيل'], ['Télécharger le PDF', 'Descargar PDF', 'Transferir PDF', 'تنزيل PDF'], ['Copier', 'Copiar', 'Copiar', 'نسخ'], ['Aperçu', 'Vista previa', 'Pré-visualização', 'معاينة'], ['Afficher', 'Mostrar', 'Mostrar', 'عرض'], ['Changer', 'Cambiar', 'Alterar', 'تغيير'],
+    ['Exporter en CSV', 'Exportar a CSV', 'Exportar para CSV', 'تصدير إلى CSV'], ['Convertir en facture', 'Convertir en factura', 'Converter em fatura', 'تحويل إلى فاتورة'], ['Enregistrer un paiement', 'Registrar un pago', 'Registar um pagamento', 'تسجيل دفعة'], ['Actions groupées', 'Acciones en lote', 'Ações em lote', 'إجراءات جماعية'],
+    ['Plus tard', 'Más tarde', 'Mais tarde', 'لاحقاً'], ['Inviter', 'Invitar', 'Convidar', 'دعوة'], ['Rôle', 'Rol', 'Função', 'الدور'], ['Nom', 'Nombre', 'Nome', 'الاسم'], ['Mot de passe', 'Contraseña', 'Palavra-passe', 'كلمة المرور'], ['Code PIN', 'Código PIN', 'Código PIN', 'رمز PIN'],
+    ['Cliquez ici pour télécharger', 'Haga clic aquí para descargar', 'Clique aqui para transferir', 'انقر هنا للتنزيل'], ['Fonctionne sans connexion', 'Funciona sin conexión', 'Funciona sem ligação', 'يعمل بدون اتصال'], ['Vos données restent sur votre appareil', 'Sus datos permanecen en su dispositivo', 'Os seus dados ficam no seu dispositivo', 'تبقى بياناتك على جهازك'],
+    ['Créé', 'Creado', 'Criado', 'تم الإنشاء'], ['Envoyé', 'Enviado', 'Enviado', 'تم الإرسال'], ['Payé', 'Pagado', 'Pago', 'مدفوع'], ['Payée', 'Pagada', 'Paga', 'مدفوعة'], ['Annulé', 'Anulado', 'Anulado', 'ملغى'], ['Annulée', 'Anulada', 'Anulada', 'ملغاة'], ['Accepté', 'Aceptado', 'Aceite', 'مقبول'], ['Refusé', 'Rechazado', 'Recusado', 'مرفوض'],
+    ['En attente', 'Pendiente', 'Pendente', 'قيد الانتظار'], ['En retard', 'Vencido', 'Em atraso', 'متأخر'], ['Expiré', 'Caducado', 'Expirado', 'منتهي'], ['Partiellement payée', 'Parcialmente pagada', 'Parcialmente paga', 'مدفوعة جزئياً'], ['Envoyée', 'Enviada', 'Enviada', 'مرسلة'], ['Facturé', 'Facturado', 'Faturado', 'تمت فوترته'],
+    ['Type', 'Tipo', 'Tipo', 'النوع'], ['N°', 'N.º', 'N.º', 'رقم'], ['Numéro', 'Número', 'Número', 'الرقم'], ['Date', 'Fecha', 'Data', 'التاريخ'], ['État', 'Estado', 'Estado', 'الحالة'], ['Statut', 'Estado', 'Estado', 'الحالة'], ['Échéance', 'Vencimiento', 'Vencimento', 'الاستحقاق'], ['Reste', 'Pendiente', 'Em falta', 'المتبقي'],
+    ['Total', 'Total', 'Total', 'المجموع'], ['Total HT', 'Total sin IVA', 'Total sem IVA', 'المجموع بدون ضريبة'], ['Total TTC', 'Total con IVA', 'Total com IVA', 'المجموع شامل الضريبة'], ['Total TVA', 'Total IVA', 'Total IVA', 'إجمالي الضريبة'], ['Sous-total', 'Subtotal', 'Subtotal', 'المجموع الفرعي'],
+    ['Remise', 'Descuento', 'Desconto', 'خصم'], ['Désignation', 'Descripción', 'Descrição', 'البيان'], ['Description', 'Descripción', 'Descrição', 'الوصف'], ['Quantité', 'Cantidad', 'Quantidade', 'الكمية'], ['Qté', 'Cant.', 'Qtd.', 'الكمية'], ['Unité', 'Unidad', 'Unidade', 'الوحدة'], ['Prix', 'Precio', 'Preço', 'السعر'],
+    ['Prix unitaire', 'Precio unitario', 'Preço unitário', 'سعر الوحدة'], ['Référence', 'Referencia', 'Referência', 'المرجع'], ['Catégorie', 'Categoría', 'Categoria', 'الفئة'], ['Montant', 'Importe', 'Montante', 'المبلغ'], ['Encaissé', 'Cobrado', 'Recebido', 'المحصّل'], ['Mode de règlement', 'Forma de pago', 'Forma de pagamento', 'طريقة الدفع'],
+    ['Espèces', 'Efectivo', 'Numerário', 'نقداً'], ['Chèque', 'Cheque', 'Cheque', 'شيك'], ['Virement', 'Transferencia', 'Transferência', 'حوالة بنكية'], ['Carte bancaire', 'Tarjeta bancaria', 'Cartão bancário', 'بطاقة مصرفية'], ['Banque', 'Banco', 'Banco', 'البنك'],
+    ['Adresse', 'Dirección', 'Morada', 'العنوان'], ['Adresse e-mail', 'Correo electrónico', 'Endereço de e-mail', 'البريد الإلكتروني'], ['E-mail', 'Correo', 'E-mail', 'البريد'], ['Téléphone', 'Teléfono', 'Telefone', 'الهاتف'], ['Ville', 'Ciudad', 'Cidade', 'المدينة'], ['Pays', 'País', 'País', 'البلد'],
+    ['Devise', 'Moneda', 'Moeda', 'العملة'], ['Langue du document', 'Idioma del documento', 'Idioma do documento', 'لغة المستند'], ['Langue des documents', 'Idioma de los documentos', 'Idioma dos documentos', 'لغة المستندات'], ['Objet', 'Asunto', 'Assunto', 'الموضوع'], ['Notes', 'Notas', 'Notas', 'ملاحظات'],
+    ['Montant payé', 'Importe pagado', 'Montante pago', 'المبلغ المدفوع'], ['Reste à encaisser', 'Pendiente de cobro', 'Por receber', 'المتبقي للتحصيل'], ['À encaisser', 'Por cobrar', 'A receber', 'للتحصيل'], ['Chiffre d\'affaires TTC', 'Facturación con IVA', 'Faturação com IVA', 'رقم الأعمال شامل الضريبة'], ["Chiffre d'affaires TTC", 'Facturación con IVA', 'Faturação com IVA', 'رقم الأعمال شامل الضريبة'],
+    ['Dépenses HT', 'Gastos sin IVA', 'Despesas sem IVA', 'المصروفات بدون ضريبة'], ['Ventes HT', 'Ventas sin IVA', 'Vendas sem IVA', 'المبيعات بدون ضريبة'], ['Dépenses par catégorie', 'Gastos por categoría', 'Despesas por categoria', 'المصروفات حسب الفئة'], ['Meilleurs clients', 'Mejores clientes', 'Melhores clientes', 'أفضل العملاء'],
+    ['Ce mois', 'Este mes', 'Este mês', 'هذا الشهر'], ['Ce trimestre', 'Este trimestre', 'Este trimestre', 'هذا الربع'], ['Cette année', 'Este año', 'Este ano', 'هذه السنة'], ["Aujourd'hui", 'Hoy', 'Hoje', 'اليوم'], ['Année', 'Año', 'Ano', 'السنة'], ['Mois', 'Mes', 'Mês', 'الشهر'],
+    ['Janvier', 'Enero', 'Janeiro', 'يناير'], ['Février', 'Febrero', 'Fevereiro', 'فبراير'], ['Mars', 'Marzo', 'Março', 'مارس'], ['Avril', 'Abril', 'Abril', 'أبريل'], ['Mai', 'Mayo', 'Maio', 'مايو'], ['Juin', 'Junio', 'Junho', 'يونيو'], ['Juillet', 'Julio', 'Julho', 'يوليو'], ['Août', 'Agosto', 'Agosto', 'أغسطس'],
+    ['Septembre', 'Septiembre', 'Setembro', 'سبتمبر'], ['Octobre', 'Octubre', 'Outubro', 'أكتوبر'], ['Novembre', 'Noviembre', 'Novembro', 'نوفمبر'], ['Décembre', 'Diciembre', 'Dezembro', 'ديسمبر'],
+    ['Propriétaire', 'Propietario', 'Proprietário', 'المالك'], ['Administrateur', 'Administrador', 'Administrador', 'مدير'], ['Comptable', 'Contable', 'Contabilista', 'محاسب'], ['Utilisateur (éditeur)', 'Usuario (editor)', 'Utilizador (editor)', 'مستخدم (محرر)'], ['Lecteur', 'Lector', 'Leitor', 'قارئ'],
+    ['Qui êtes-vous ?', '¿Quién es usted?', 'Quem é você?', 'من أنت؟'], ['Logo', 'Logotipo', 'Logótipo', 'الشعار'], ['Couleur principale', 'Color principal', 'Cor principal', 'اللون الرئيسي'], ['Taux de TVA par défaut', 'Tipo de IVA por defecto', 'Taxa de IVA predefinida', 'نسبة الضريبة الافتراضية'],
+    ['Aucune ligne', 'Sin líneas', 'Sem linhas', 'لا توجد بنود'], ['Aucun élément à afficher.', 'Nada que mostrar.', 'Nada para mostrar.', 'لا يوجد ما يُعرض.'], ['Astuce', 'Consejo', 'Dica', 'نصيحة'], ['À savoir', 'Conviene saber', 'Importante', 'للعلم'], ['Autre', 'Otro', 'Outro', 'أخرى'],
+    ['Rechercher', 'Buscar', 'Pesquisar', 'بحث'], ['Recherche avancée', 'Búsqueda avanzada', 'Pesquisa avançada', 'بحث متقدم'], ['Réinitialiser les filtres', 'Restablecer filtros', 'Repor filtros', 'إعادة ضبط المرشحات'], ['Toutes les dates', 'Todas las fechas', 'Todas as datas', 'كل التواريخ'], ['Toutes les catégories', 'Todas las categorías', 'Todas as categorias', 'كل الفئات'],
+    ['Mon entreprise', 'Mi empresa', 'A minha empresa', 'شركتي'], ['Mes options', 'Mis opciones', 'As minhas opções', 'خياراتي'], ['Préparer une facture', 'Preparar una factura', 'Preparar uma fatura', 'تجهيز فاتورة'], ['Préparer un devis', 'Preparar un presupuesto', 'Preparar um orçamento', 'تجهيز عرض سعر'],
+    ['Factures récurrentes', 'Facturas recurrentes', 'Faturas recorrentes', 'الفواتير المتكررة'], ['Relevé de compte', 'Extracto de cuenta', 'Extrato de conta', 'كشف الحساب'], ['Suivi des clients', 'Seguimiento de clientes', 'Acompanhamento de clientes', 'متابعة العملاء'], ['Impayés et relances', 'Impagados y recordatorios', 'Dívidas e lembretes', 'غير المدفوعة والتذكيرات'],
+    ['Rapports de ventes', 'Informes de ventas', 'Relatórios de vendas', 'تقارير المبيعات'], ['Chargement…', 'Cargando…', 'A carregar…', 'جارٍ التحميل…'], ['Langue de l\'interface', 'Idioma de la interfaz', 'Idioma da interface', 'لغة الواجهة'], ["Langue de l'interface", 'Idioma de la interfaz', 'Idioma da interface', 'لغة الواجهة'],
+    ['Générateur de facture', 'Generador de facturas', 'Gerador de faturas', 'مولّد الفواتير'], ['Facture proforma', 'Factura proforma', 'Fatura proforma', 'فاتورة مبدئية'], ['Bon de commande', 'Orden de compra', 'Ordem de compra', 'أمر شراء'], ['Bon de livraison', 'Albarán de entrega', 'Guia de entrega', 'إشعار تسليم'],
+    ['Installer maintenant', 'Instalar ahora', 'Instalar agora', 'التثبيت الآن'], ["Ouverture en un clic depuis l'écran d'accueil", 'Se abre con un clic desde la pantalla de inicio', 'Abre com um clique a partir do ecrã inicial', 'يُفتح بنقرة واحدة من الشاشة الرئيسية'],
+  ];
+  const T = { es: {}, pt: {}, ar: {} };
+  R.forEach(r => { T.es[r[0]] = r[1]; T.pt[r[0]] = r[2]; T.ar[r[0]] = r[3]; });
+  window.NF_UI = T;
+})();
+</script>
 <script>/* Générateur de facture — langue de l'interface (français / anglais).
    Les textes sont écrits en français dans l'application ; en anglais, ils sont remplacés à l'affichage à l'aide du dictionnaire
    js/i18n-en.js. Un texte absent du dictionnaire reste en français. La langue d'un document (facture) se règle séparément. */
 (function () {
   const NF = window.NF, KEY = 'nosfacture:ui-lang';
   let saved = 'fr'; try { saved = localStorage.getItem(KEY) || 'fr'; } catch (e) { }
-  NF.UI_LANGS = [['fr', 'Français'], ['en', 'English']];
+  NF.UI_LANGS = [['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['pt', 'Português'], ['ar', 'العربية']];
   NF.uiLang = NF.UI_LANGS.some(l => l[0] === saved) ? saved : 'fr';
   document.documentElement.lang = NF.uiLang;
+  if (NF.uiLang === 'ar') document.documentElement.dir = 'rtl';
   NF.setUiLang = l => { try { localStorage.setItem(KEY, l); } catch (e) { } location.reload(); };
-  const DICT = { en: window.NF_EN || {} }, D = DICT[NF.uiLang];
+  const DICT = { en: window.NF_EN || {}, ...(window.NF_UI || {}) }, D = DICT[NF.uiLang];
   const SKIP = 'script,style,textarea,.paper,[data-no-i18n],.share-box,svg';
   const norm = s => s.replace(/\s+/g, ' ');
-  const RE = window.NF_EN_RE || [];
+  const RE = NF.uiLang === 'en' ? (window.NF_EN_RE || []) : [];
   const lookup = t => {
     if (D[t] !== undefined) return D[t];
     if (t.length > 160 || !/\d|—|:/.test(t)) return null;
