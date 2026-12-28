@@ -25,8 +25,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 
-/** Enveloppe Android du Générateur de facture : l'application complète est dans assets/www et fonctionne sans connexion. */
+/** Enveloppe Android du Générateur de facture : ouvre le serveur en ligne (comptes, base de données) ; si le serveur est injoignable, propose l'application embarquée (assets/www, données locales). */
 public class MainActivity extends Activity {
+  private static final String SERVER = "https://facturation-iota.vercel.app/";
+  private static final String HOST = "facturation-iota.vercel.app";
   private WebView web;
   private ValueCallback<Uri[]> chooser;
 
@@ -45,13 +47,18 @@ public class MainActivity extends Activity {
     s.setAllowUniversalAccessFromFileURLs(true);
     s.setMediaPlaybackRequiresUserGesture(true);
     s.setSupportZoom(false);
+    android.webkit.CookieManager.getInstance().setAcceptCookie(true);
     web.addJavascriptInterface(new Bridge(), "AndroidApp");
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl();
         if ("file".equals(u.getScheme())) return false;
+        if ("https".equals(u.getScheme()) && HOST.equals(u.getHost())) return false;
         try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { toast("Aucune application pour ouvrir ce lien."); }
         return true;
+      }
+      @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
+        if (r.isForMainFrame() && "https".equals(r.getUrl().getScheme())) v.loadUrl("file:///android_asset/www/offline.html");
       }
     });
     web.setWebChromeClient(new WebChromeClient() {
@@ -62,7 +69,7 @@ public class MainActivity extends Activity {
         return true;
       }
     });
-    if (b != null) web.restoreState(b); else web.loadUrl("file:///android_asset/www/index.html");
+    if (b != null) web.restoreState(b); else web.loadUrl(SERVER);
   }
 
   @Override protected void onActivityResult(int code, int res, Intent data) {
@@ -70,6 +77,7 @@ public class MainActivity extends Activity {
     else super.onActivityResult(code, res, data);
   }
 
+  @Override protected void onPause() { super.onPause(); android.webkit.CookieManager.getInstance().flush(); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
 
