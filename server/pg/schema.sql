@@ -25,3 +25,10 @@ CREATE INDEX IF NOT EXISTS idx_members_account ON members(account_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_parent ON accounts(parent_id);
 CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, ts BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_hits_key ON hits(key, ts);
+-- Sécurité Supabase : lignes inaccessibles via l'API publique (clé anon). L'application se connecte directement avec le rôle propriétaire, qui n'est pas concerné.
+ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hits ENABLE ROW LEVEL SECURITY;
