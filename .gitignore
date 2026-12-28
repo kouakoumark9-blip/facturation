@@ -9,3 +9,5 @@ worker/.wrangler/
 .wrangler/
 
 .dev.vars
+android/build/
+android/*.keystore

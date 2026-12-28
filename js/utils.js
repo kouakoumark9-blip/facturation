@@ -6,6 +6,7 @@ window.NF = window.NF || {};
   NF.APP_NAME = 'Générateur de facture';
   NF.APP_DOMAIN = 'generateur-facture.app'; // suffixe affiché pour le nom du compte
   NF.IN_ARTIFACT = typeof window.claude?.use === 'function';
+  if (window.AndroidApp && window.AndroidApp.print) window.print = () => window.AndroidApp.print();
   NF.caps = { downloads: null };
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -174,6 +175,12 @@ window.NF = window.NF || {};
           if (e?.code === 'host_unavailable') { NF.toast("Cette application ne peut pas enregistrer de fichier : ouvrez l'application dans un navigateur.", 'bad'); return false; }
         }
       }
+    }
+    if (window.AndroidApp && window.AndroidApp.save) {   // application Android : enregistrement dans Téléchargements
+      try {
+        const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+        window.AndroidApp.save(filename, blob.type || mime, b64); return true;
+      } catch (e) { NF.toast("Enregistrement impossible : " + e.message, 'bad'); return false; }
     }
     try {
       const url = URL.createObjectURL(blob);
