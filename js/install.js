@@ -25,15 +25,23 @@
     });
   };
 
+  function go() {
+    if (deferred) { const d = deferred; deferred = null; d.prompt(); d.userChoice.catch(() => { }); return; }
+    if (android) {                      // téléchargement direct du fichier APK
+      const a = document.createElement('a'); a.href = apk; a.download = 'Generateur-de-facture.apk'; document.body.appendChild(a); a.click(); a.remove();
+      NF.toast("Téléchargement lancé. Ouvrez ensuite le fichier « Generateur-de-facture.apk ».", 'ok'); return;
+    }
+    NF.install();                       // iPhone, ordinateur : guide pas à pas
+  }
+
   function draw() {
     if (standalone() || localStorage.getItem('nosfacture:installed') || sessionStorage.getItem('nosfacture:inst-hide') || document.getElementById('inst-bar')) return;
-    if (!document.getElementById('root') && !document.body) return;
     const bar = document.createElement('div');
-    bar.id = 'inst-bar';
-    bar.innerHTML = '<span>📲 Installez l\'application sur ' + (ios ? 'votre iPhone' : android ? 'votre téléphone' : 'votre ordinateur') + '</span><button class="btn sm pri" id="inst-open">Installer</button><button class="btn sm" id="inst-x" aria-label="Masquer">✕</button>';
+    bar.id = 'inst-bar'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', "Télécharger l'application");
+    bar.innerHTML = '<button class="x" id="inst-x" aria-label="Masquer">✕</button><div class="t">📲 Installez l\'application sur ' + (ios ? 'votre iPhone' : android ? 'votre téléphone' : 'votre ordinateur') + '</div><button class="go" id="inst-open">Cliquez ici pour télécharger</button><div class="arrow"></div>';
     document.body.appendChild(bar);
-    bar.querySelector('#inst-open').addEventListener('click', () => NF.install());
+    bar.querySelector('#inst-open').addEventListener('click', go);
     bar.querySelector('#inst-x').addEventListener('click', () => { sessionStorage.setItem('nosfacture:inst-hide', '1'); bar.remove(); });
   }
-  window.addEventListener('load', () => setTimeout(draw, 2500));
+  window.addEventListener('load', () => setTimeout(draw, 700));
 })();
