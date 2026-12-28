@@ -3,7 +3,7 @@
   "buildCommand": "",
   "installCommand": "npm install --omit=dev --no-audit --no-fund",
   "outputDirectory": ".",
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }, { "source": "/(worker|\\.github|\\.vercelignore|Dockerfile|\\.dockerignore|render\\.yaml)(/.*)?", "destination": "/api/index" }],
   "functions": { "api/index.mjs": { "maxDuration": 30, "includeFiles": "worker/src/index.js" } },
   "headers": [
     { "source": "/(.*)", "headers": [
