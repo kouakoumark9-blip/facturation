@@ -147,7 +147,7 @@ const routes = [];
 const route = (method, pattern, fn) => routes.push([method, new RegExp('^' + pattern + '$'), fn]);
 const signupOpen = async c => c.env.ALLOW_SIGNUP !== '0' && !(+c.env.MAX_ACCOUNTS && await accCount(c) >= +c.env.MAX_ACCOUNTS);
 
-route('GET', '/api/health', async c => ({ app: 'nosfacture', mode: 'server', signup: await signupOpen(c), empty: (await accCount(c)) === 0, mail: false }));
+route('GET', '/api/health', async c => ({ app: 'nosfacture', mode: 'server', signup: await signupOpen(c), empty: (await accCount(c)) === 0, mail: mailOn(c.env) }));
 
 route('GET', '/api/available', async c => {
   if (await limited(c, 'avail:' + c.ip, 300, 600000)) throw new HttpError(429, 'rate_limited', 'Trop de demandes : patientez quelques minutes.');
@@ -204,8 +204,35 @@ route('GET', '/api/data', async c => {
   return out;
 });
 
-// L'envoi d'e-mails par SMTP n'existe pas sur Cloudflare Workers : l'application propose alors le lien « mailto » et WhatsApp.
-route('POST', '/api/send-email', async c => { await needRole(c, ...WRITERS); throw new HttpError(501, 'mail_off', "L'envoi d'e-mails n'est pas configuré sur ce serveur."); });
+// Envoi d'e-mails : API HTTP Resend (clé RESEND_API_KEY + expéditeur MAIL_FROM). Sans ces variables, l'application propose « mailto » et WhatsApp.
+const mailOn = env => !!(env.RESEND_API_KEY && env.MAIL_FROM);
+route('POST', '/api/send-email', async c => {
+  const { account } = await needRole(c, ...WRITERS);
+  if (!mailOn(c.env)) throw new HttpError(501, 'mail_off', "L'envoi d'e-mails n'est pas configuré sur ce serveur.");
+  if (await limited(c, 'mail:' + account.id, 30, 3600000)) throw new HttpError(429, 'rate_limited', "Trop d'e-mails envoyés : réessayez dans une heure.");
+  const b = await readBody(c, 14e6);
+  const to = String(b.to || '').trim();
+  if (!validEmail(to)) throw new HttpError(400, 'bad_email', "Adresse e-mail du destinataire invalide.");
+  const subject = String(b.subject || '').slice(0, 200).trim();
+  if (!subject) throw new HttpError(400, 'bad_subject', 'Objet manquant.');
+  const msg = { to: [to], subject, text: String(b.text || '').slice(0, 20000) };
+  const fromName = String(b.fromName || '').replace(/[<>"\r\n]/g, '').slice(0, 80).trim();
+  const addr = c.env.MAIL_FROM.replace(/^.*<([^>]+)>.*$/, '$1');
+  msg.from = fromName ? `${fromName} <${addr}>` : c.env.MAIL_FROM;
+  const rt = String(b.replyTo || '').trim();
+  msg.reply_to = validEmail(rt) ? rt : (validEmail(account.email) ? account.email : undefined);
+  if (b.pdf) {
+    const pdf = String(b.pdf);
+    if (pdf.length > 11.2e6) throw new HttpError(413, 'too_large', 'Pièce jointe trop volumineuse (8 Mo maximum).');
+    if (atob(pdf.slice(0, 8)).slice(0, 4) !== '%PDF') throw new HttpError(400, 'bad_pdf', 'Le fichier joint doit être un PDF.');
+    msg.attachments = [{ filename: String(b.filename || 'document.pdf').replace(/[^\w.\-àâäéèêëïîôöùûüç' ]+/gi, '_').slice(0, 100), content: pdf }];
+  }
+  let r;
+  try { r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + c.env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(msg) }); }
+  catch (e) { throw new HttpError(502, 'mail_failed', "L'e-mail n'a pas pu être envoyé. Réessayez plus tard."); }
+  if (!r.ok) { console.error('Resend', r.status, (await r.text()).slice(0, 300)); throw new HttpError(502, 'mail_failed', "L'e-mail n'a pas pu être envoyé. Vérifiez l'adresse du destinataire ou réessayez plus tard."); }
+  return { ok: true };
+});
 
 route('PUT', '/api/settings', async c => {
   const { account } = await needRole(c, ...ADMINS);
