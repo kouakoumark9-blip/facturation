@@ -50,7 +50,7 @@ const makeCtx = (request, env) => {
   const db = env.DB;
   const c = {
     request, env, url, db, cookies: [],
-    ip: request.headers.get('CF-Connecting-IP') || '?',
+    ip: request.headers.get('CF-Connecting-IP') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || '?',
     https: url.protocol === 'https:',
     prep: (sql, ...p) => db.prepare(sql).bind(...p),
     first: (sql, ...p) => db.prepare(sql).bind(...p).first(),

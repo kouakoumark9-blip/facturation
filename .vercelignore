@@ -1,0 +1,9 @@
+android
+desktop
+server
+worker/dist
+worker/node_modules
+worker/.wrangler
+.wrangler
+*.keystore
+Nosfacture.html
