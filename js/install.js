@@ -38,10 +38,16 @@
     if (standalone() || localStorage.getItem('nosfacture:installed') || sessionStorage.getItem('nosfacture:inst-hide') || document.getElementById('inst-bar')) return;
     const bar = document.createElement('div');
     bar.id = 'inst-bar'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', "Télécharger l'application");
-    bar.innerHTML = '<button class="x" id="inst-x" aria-label="Masquer">✕</button><div class="t">📲 Installez l\'application sur ' + (ios ? 'votre iPhone' : android ? 'votre téléphone' : 'votre ordinateur') + '</div><button class="go" id="inst-open">Cliquez ici pour télécharger</button><div class="arrow"></div>';
+    const where = ios ? 'iPhone et iPad' : android ? 'Android' : 'ordinateur';
+    bar.innerHTML = '<button class="x" id="inst-x" aria-label="Masquer">✕</button>' +
+      '<div class="hd"><img src="img/logo-64.png" alt="" width="44" height="44"><div><div class="t">Générateur de facture</div><div class="s">Application gratuite pour ' + where + '</div></div></div>' +
+      '<ul><li>Fonctionne sans connexion</li><li>Ouverture en un clic depuis l\'écran d\'accueil</li><li>Vos données restent sur votre appareil</li></ul>' +
+      '<button class="go" id="inst-open"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>Cliquez ici pour télécharger</button>' +
+      '<button class="later" id="inst-later">Plus tard</button>';
     document.body.appendChild(bar);
     bar.querySelector('#inst-open').addEventListener('click', go);
-    bar.querySelector('#inst-x').addEventListener('click', () => { sessionStorage.setItem('nosfacture:inst-hide', '1'); bar.remove(); });
+    const hide = () => { sessionStorage.setItem('nosfacture:inst-hide', '1'); bar.remove(); };
+    bar.querySelector('#inst-x').addEventListener('click', hide); bar.querySelector('#inst-later').addEventListener('click', hide);
   }
   window.addEventListener('load', () => setTimeout(draw, 700));
 })();
