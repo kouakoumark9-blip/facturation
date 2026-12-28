@@ -149,9 +149,9 @@ input[type=file]{padding:8px}
   .nav.open .nav-search button{height:42px}
   .nav-link{height:46px;border-bottom:0;border-left:3px solid transparent}
   .nav-link.on{border-left-color:var(--acc)}
-  .dd-menu{position:static;box-shadow:none;border:0;border-radius:0;background:var(--nav2);color:var(--nav-ink);padding:0 0 6px 14px}
-  .dd-menu a:hover,.dd-menu button:hover{background:#264350}
-  .dd-menu hr{border-color:#2c4856}
+  .nav .dd-menu{position:static;box-shadow:none;border:0;border-radius:0;background:var(--nav2);color:var(--nav-ink);padding:0 0 6px 14px}
+  .nav .dd-menu a:hover,.nav .dd-menu button:hover{background:#264350}
+  .nav .dd-menu hr{border-color:#2c4856}
   .user-email{max-width:none}
 }
 

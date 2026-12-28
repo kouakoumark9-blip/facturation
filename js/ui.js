@@ -69,12 +69,26 @@
       const dd = btn.closest('.dd');
       const open = dd.classList.toggle('open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) NF.placeMenu(dd, btn);
       e.preventDefault();
     } else if (e.target.closest('.dd-menu a, .dd-menu button')) {
       $$('.dd.open').forEach(d => d.classList.remove('open'));
       $('.nav')?.classList.remove('open');
     }
   });
+  // Menu hors des tableaux et cartes (qui le coupaient) : position fixe, ouvert vers le haut s'il manque de place en bas
+  NF.placeMenu = (dd, btn) => {
+    const m = dd.querySelector('.dd-menu');
+    if (!m || dd.closest('.nav')) return;
+    m.style.cssText = 'position:fixed;visibility:hidden;top:0;left:0;right:auto';
+    const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    let left = dd.classList.contains('right') ? b.right - w : b.left;
+    left = Math.max(8, Math.min(left, innerWidth - w - 8));
+    const below = innerHeight - b.bottom - 8, above = b.top - 8;
+    const top = h <= below || below >= above ? b.bottom + 4 : Math.max(8, b.top - h - 4);
+    m.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;right:auto;max-height:' + Math.max(160, (h <= below || below >= above ? below : above)) + 'px;overflow-y:auto';
+  };
+  window.addEventListener('scroll', () => $$('.dd.open').forEach(d => { if (!d.closest('.nav') && d.querySelector('.dd-menu')?.style.position === 'fixed') d.classList.remove('open'); }), true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.dd.open').forEach(d => d.classList.remove('open')); });
 
   NF.dd = (label, items, { cls = '', btnCls = 'btn', right = false } = {}) =>

@@ -169,9 +169,9 @@ input[type=file]{padding:8px}
   .nav.open .nav-search button{height:42px}
   .nav-link{height:46px;border-bottom:0;border-left:3px solid transparent}
   .nav-link.on{border-left-color:var(--acc)}
-  .dd-menu{position:static;box-shadow:none;border:0;border-radius:0;background:var(--nav2);color:var(--nav-ink);padding:0 0 6px 14px}
-  .dd-menu a:hover,.dd-menu button:hover{background:#264350}
-  .dd-menu hr{border-color:#2c4856}
+  .nav .dd-menu{position:static;box-shadow:none;border:0;border-radius:0;background:var(--nav2);color:var(--nav-ink);padding:0 0 6px 14px}
+  .nav .dd-menu a:hover,.nav .dd-menu button:hover{background:#264350}
+  .nav .dd-menu hr{border-color:#2c4856}
   .user-email{max-width:none}
 }
 
@@ -2439,12 +2439,26 @@ window.NF = window.NF || {};
       const dd = btn.closest('.dd');
       const open = dd.classList.toggle('open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) NF.placeMenu(dd, btn);
       e.preventDefault();
     } else if (e.target.closest('.dd-menu a, .dd-menu button')) {
       $$('.dd.open').forEach(d => d.classList.remove('open'));
       $('.nav')?.classList.remove('open');
     }
   });
+  // Menu hors des tableaux et cartes (qui le coupaient) : position fixe, ouvert vers le haut s'il manque de place en bas
+  NF.placeMenu = (dd, btn) => {
+    const m = dd.querySelector('.dd-menu');
+    if (!m || dd.closest('.nav')) return;
+    m.style.cssText = 'position:fixed;visibility:hidden;top:0;left:0;right:auto';
+    const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    let left = dd.classList.contains('right') ? b.right - w : b.left;
+    left = Math.max(8, Math.min(left, innerWidth - w - 8));
+    const below = innerHeight - b.bottom - 8, above = b.top - 8;
+    const top = h <= below || below >= above ? b.bottom + 4 : Math.max(8, b.top - h - 4);
+    m.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;right:auto;max-height:' + Math.max(160, (h <= below || below >= above ? below : above)) + 'px;overflow-y:auto';
+  };
+  window.addEventListener('scroll', () => $$('.dd.open').forEach(d => { if (!d.closest('.nav') && d.querySelector('.dd-menu')?.style.position === 'fixed') d.classList.remove('open'); }), true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.dd.open').forEach(d => d.classList.remove('open')); });
 
   NF.dd = (label, items, { cls = '', btnCls = 'btn', right = false } = {}) =>
